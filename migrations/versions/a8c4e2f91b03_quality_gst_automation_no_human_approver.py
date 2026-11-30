@@ -54,11 +54,15 @@ def upgrade() -> None:
         ),
     )
 
+    bind = op.get_bind()
+    fk_names = [
+        fk["name"]
+        for fk in sa.inspect(bind).get_foreign_keys("action_intent")
+        if fk.get("name") and "approval_request_id" in (fk.get("constrained_columns") or [])
+    ]
     with op.batch_alter_table("action_intent") as batch_op:
-        batch_op.drop_constraint(
-            "fk_action_intent_organization_id_approval_request_id_approval_request",
-            type_="foreignkey",
-        )
+        for fk_name in fk_names:
+            batch_op.drop_constraint(fk_name, type_="foreignkey")
         batch_op.drop_column("approval_request_id")
         batch_op.add_column(sa.Column("preflight_evaluation_id", sa.Uuid(), nullable=True))
         batch_op.add_column(
