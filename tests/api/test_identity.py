@@ -21,6 +21,7 @@ def test_session_resolves_membership_and_capabilities(world):
     body = resp.json()
     assert body["organization_id"] == str(world.acme)
     assert "proposal.create" in body["capabilities"]
+    assert "invoice.status.read" in body["capabilities"]
     assert "approval.decide" not in body["capabilities"]
 
 
@@ -44,7 +45,8 @@ def test_identity_with_two_memberships_must_choose(world, db):
 def test_admin_manages_members_but_holds_no_financial_capability(world):
     admin = world.acme_as("admin")
     caps = admin.get("/v1/session").json()["capabilities"]
-    assert "approval.decide" not in caps and "case.read" not in caps
+    assert "invoice.status.read" in caps
+    assert "proposal.create" not in caps and "case.write" not in caps
     created = admin.post(
         "/v1/members",
         json={"subject": "new@acme.test", "display_name": "New", "roles": ["finance_operator"]},
@@ -55,17 +57,24 @@ def test_admin_manages_members_but_holds_no_financial_capability(world):
     assert all(m["identity_subject"].endswith("@acme.test") for m in listed)
 
 
-def test_admin_cannot_grant_themselves_approval(world):
+def test_admin_cannot_grant_themselves_roles_and_human_approver_role_removed(world):
     admin = world.acme_as("admin")
     me = next(
         m for m in admin.get("/v1/members").json() if m["identity_subject"] == "admin@acme.test"
     )
     resp = admin.patch(
         f"/v1/members/{me['id']}",
-        json={"roles": ["org_admin", "finance_approver"], "reason": "self grant"},
+        json={"roles": ["org_admin", "manager"], "reason": "self grant"},
     )
     assert resp.status_code == 403
     assert resp.json()["error"]["code"] == "SELF_ROLE_CHANGE"
+
+    # Legacy human finance_approver role is rejected completely.
+    bad_role = admin.post(
+        "/v1/members",
+        json={"subject": "old@acme.test", "display_name": "Old", "roles": ["finance_approver"]},
+    )
+    assert bad_role.status_code == 422
 
 
 def test_revocation_takes_effect_on_the_next_request(world):

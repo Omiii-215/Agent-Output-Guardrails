@@ -145,6 +145,7 @@ def apply(
                     "quantity": line.quantity,
                     "unit_price": line.unit_price,
                     "tax_rate": line.tax_rate,
+                    **({"hsn_sac": line.hsn_sac} if line.hsn_sac else {}),
                 }
             )
         status["lines"] = {"status": "EXTRACTED", "evidence_refs": []}
@@ -187,7 +188,7 @@ def apply(
 
 
 def _comparable(name: str, value: str, currency: str | None) -> str:
-    if name in ("subtotal", "tax", "total") and currency:
+    if name in ("subtotal", "tax", "total", "cgst", "sgst", "igst") and currency:
         from backend.domain.money import Money
 
         return str(Money.from_major(value, currency).minor)

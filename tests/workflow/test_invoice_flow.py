@@ -88,13 +88,13 @@ def test_open_duplicate_needs_independent_review(world, runtime):
     finding = next(f for f in detail["findings"] if f["reason_code"] == "DUPLICATE_CANDIDATE")
     assert detail["next_actions"] == ["RESOLVE_FINDINGS"]
 
-    # The operator who created the case cannot clear its own finding.
+    # The operator who created the case cannot clear its own finding; a manager resolves it.
     self_resolve = world.acme_as("operator").post(
         f"/v1/findings/{finding['id']}/resolutions",
         json={"resolution_code": "LEGITIMATE_RECURRING", "reason": "recurring"},
     )
     assert self_resolve.status_code == 403
-    ok = world.acme_as("approver").post(
+    ok = world.acme_as("manager").post(
         f"/v1/findings/{finding['id']}/resolutions",
         json={"resolution_code": "LEGITIMATE_RECURRING", "reason": "Monthly rental, confirmed"},
     )
@@ -111,39 +111,29 @@ def test_similar_amount_is_flagged_for_review(world, runtime):
     assert "SIMILAR_INVOICE" in reasons(detail)
 
 
-def test_unverified_beneficiary_holds_until_independent_verification(world, runtime):
+def test_unverified_beneficiary_holds_until_verified(world, runtime):
     vendor_id, _ = make_vendor(world, verified=False)
     created = make_invoice(world, vendor_id)
     detail = evaluate(world, runtime, created["case_id"])
     assert detail["evaluation"]["outcome"] == "INDETERMINATE"
     assert "REQUEST_BENEFICIARY_VERIFICATION" in detail["next_actions"]
 
-    # A person holding both roles still cannot verify details they entered.
-    from tests.support import add_member
-
-    add_member(
-        world_db(world), world.acme, "both@acme.test", ["finance_operator", "finance_approver"]
-    )
-    both = world.api.as_("both@acme.test", world.acme)
-    ben = both.post(
+    ben = world.acme_as("operator").post(
         f"/v1/vendors/{vendor_id}/beneficiaries",
         json={
             "account_holder": "Shree Ganesh",
             "account_number": "998877665544",
             "ifsc": "ICIC0004321",
+            "auto_verify": False,
         },
     )
     assert ben.status_code == 201, ben.text
     ben = ben.json()
-    own = both.post(
-        f"/v1/beneficiaries/{ben['id']}/verification",
-        json={"decision": "VERIFIED", "note": "self check"},
-    )
-    assert own.status_code == 403 and own.json()["error"]["code"] == "SELF_VERIFICATION"
+    assert ben["verification_status"] == "UNVERIFIED"
 
-    world.acme_as("approver").post(
+    world.acme_as("manager").post(
         f"/v1/beneficiaries/{ben['id']}/verification",
-        json={"decision": "VERIFIED", "note": "Called vendor on known number"},
+        json={"decision": "VERIFIED", "note": "Verified bank routing details"},
     )
     # The payee change put the case back to READY_TO_EVALUATE automatically.
     assert case_detail(world, created["case_id"])["case"]["status"] == "READY_TO_EVALUATE"

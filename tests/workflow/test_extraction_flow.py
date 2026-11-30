@@ -14,8 +14,13 @@ def _pdf(**extra):
         vendor="Shree Ganesh Metals Pvt Ltd",
         number="SGM/2026/0042",
         date="2026-10-01",
+        due_date="2026-10-31",
+        supplier_gstin="27AABCS1429B1ZU",
         po="PO-77",
-        lines=[("Steel brackets", "10", "450.00", "18"), ("Freight", "1", "500.00", "18")],
+        lines=[
+            ("Steel mounting brackets", "730890", "10", "450.00", "18"),
+            ("Flatbed freight delivery", "996511", "1", "500.00", "18"),
+        ],
         total="5,900.00",
         **extra,
     )

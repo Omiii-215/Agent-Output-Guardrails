@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from datetime import date
 from typing import Any
 
@@ -9,11 +10,18 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.deps import get_runtime, require, tenant_tx
+from backend.actions.models import ActionIntent, ActionProposal
+from backend.cases.models import Case, CaseStatus
+from backend.domain.money import Money, MoneyError
 from backend.identity.actor import Actor
 from backend.identity.roles import Capability
+from backend.intake import service as intake_service
+from backend.intake.models import CollectedStatus
 from backend.modules.invoices import service as invoices
-from backend.modules.invoices.models import BeneficiaryVersion, Vendor
+from backend.modules.invoices.models import BeneficiaryVersion, Invoice, Vendor
+from backend.modules.invoices.quality import QualityTier, assess_invoice_quality
 from backend.persistence import idempotency
+from backend.policies import service as policies
 from backend.runtime import Runtime
 
 router = APIRouter(prefix="/v1", tags=["invoices"])
@@ -32,6 +40,7 @@ class BeneficiaryIn(Strict):
     account_holder: str = Field(min_length=2, max_length=200)
     account_number: str = Field(min_length=6, max_length=30)
     ifsc: str = Field(min_length=11, max_length=11)
+    auto_verify: bool = True
 
 
 class VerificationIn(Strict):
@@ -44,6 +53,7 @@ class LineIn(Strict):
     quantity: str
     unit_price: str
     tax_rate: str = "0"
+    hsn_sac: str | None = Field(default=None, max_length=20)
 
 
 class InvoiceFields(Strict):
@@ -54,6 +64,12 @@ class InvoiceFields(Strict):
     subtotal: str | None = None
     tax: str | None = None
     total: str | None = None
+    cgst: str | None = None
+    sgst: str | None = None
+    igst: str | None = None
+    supplier_gstin: str | None = Field(default=None, max_length=30)
+    buyer_gstin: str | None = Field(default=None, max_length=30)
+    place_of_supply: str | None = Field(default=None, max_length=60)
     po_number: str | None = None
 
 
@@ -63,6 +79,14 @@ class InvoiceIn(Strict):
     fields: InvoiceFields = InvoiceFields()
     lines: list[LineIn] = Field(default_factory=list, max_length=500)
     extract: bool = False
+    auto_evaluate: bool = False
+
+
+class AssessPreviewIn(Strict):
+    fields: InvoiceFields = InvoiceFields()
+    lines: list[LineIn] = Field(default_factory=list, max_length=500)
+    has_document: bool = False
+    beneficiary_verified: bool = True
 
 
 class CorrectionIn(Strict):
@@ -117,6 +141,365 @@ def _set_fields(fields: InvoiceFields) -> invoices.FieldInput:
     return invoices.FieldInput(values=fields.model_dump(exclude_unset=True), lines=None)
 
 
+def _money_out(minor: int | None, currency: str | None) -> dict[str, str] | None:
+    if minor is None or not currency:
+        return None
+    m = Money(minor, currency)
+    return {**m.to_api(), "formatted": m.format()}
+
+
+def _minor_opt(raw: str | None, currency: str | None) -> int | None:
+    if raw in (None, "") or not currency:
+        return None
+    try:
+        return Money.from_major(raw, currency).minor
+    except MoneyError:
+        return None
+
+
+def _derive_stage(
+    case: Case,
+    evaluation_outcome: str | None,
+    proposal_state: str | None,
+    intent_state: str | None,
+) -> tuple[str, str]:
+    """Map underlying case/eval/proposal/intent states into a clear lifecycle stage."""
+    if case.status == CaseStatus.CLOSED:
+        return "CLOSED", "Closed"
+    if intent_state == "SETTLED" or case.status == CaseStatus.RESOLVED:
+        return "SETTLED", "Paid & Settled"
+    if intent_state in ("CREATED", "RESERVED", "SUBMITTING", "ACCEPTED", "UNKNOWN"):
+        return "PAYMENT_PROCESSING", f"Automated Payment ({intent_state.title()})"
+    if proposal_state == "AUTO_APPROVED" or case.status == CaseStatus.READY_FOR_ACTION:
+        return "AUTO_APPROVED", "Auto-Authorized for Payment"
+    if proposal_state == "BLOCKED" or evaluation_outcome == "BLOCK":
+        return "BLOCKED", "Blocked by Verification"
+    if case.status == CaseStatus.EXTRACTING:
+        return "EXTRACTING", "Extracting Invoice Data"
+    if case.status == CaseStatus.NEEDS_INFORMATION:
+        return "NEEDS_INFORMATION", "Missing Required Details"
+    if case.status in (CaseStatus.READY_TO_EVALUATE, CaseStatus.EVALUATING):
+        return "VERIFYING", "Pending / Running Verification"
+    if evaluation_outcome in ("REVIEW", "INDETERMINATE"):
+        return "NEEDS_REVIEW", "Flagged for Correction / Review"
+    if evaluation_outcome == "PASS":
+        return "AUTO_APPROVED", "Verified & Ready"
+    return "VERIFYING", case.status.replace("_", " ").title()
+
+
+def _collect_status_items(
+    rt: Runtime,
+    actor: Actor,
+    *,
+    include_intake: bool = True,
+) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    with tenant_tx(rt.db, actor) as tx:
+        inv_rows = list(tx.scalars(tx.select(Invoice).order_by(Invoice.created_at.desc())))
+        for inv in inv_rows:
+            case = tx.find(Case, inv.case_id)
+            if case is None:
+                continue
+            ver = invoices.current_version(tx, inv)
+            vendor = tx.get(Vendor, inv.vendor_id)
+            quality_report, gst_report = invoices._score_version(tx, inv, vendor, ver)
+            ev = policies.latest_evaluation(tx, case.id, "DOCUMENT")
+            proposal = tx.first(
+                tx.select(ActionProposal)
+                .where(ActionProposal.case_id == case.id)
+                .order_by(ActionProposal.created_at.desc())
+            )
+            intent = tx.first(
+                tx.select(ActionIntent)
+                .where(ActionIntent.case_id == case.id)
+                .order_by(ActionIntent.created_at.desc())
+            )
+            stage, stage_label = _derive_stage(
+                case,
+                ev.outcome if ev else case.outcome,
+                proposal.state if proposal else None,
+                intent.state if intent else None,
+            )
+            items.append(
+                {
+                    "origin": "MAIN_DB",
+                    "invoice_id": str(inv.id),
+                    "case_id": str(case.id),
+                    "intake_id": str(inv.intake_record_id) if inv.intake_record_id else None,
+                    "invoice_number": ver.number_raw or "—",
+                    "vendor_name": vendor.name,
+                    "vendor_gstin": ver.supplier_gstin or vendor.tax_id,
+                    "invoice_date": ver.invoice_date.isoformat() if ver.invoice_date else None,
+                    "due_date": ver.due_date.isoformat() if ver.due_date else None,
+                    "currency": ver.currency,
+                    "amount": _money_out(ver.total_minor, ver.currency),
+                    "stage": stage,
+                    "stage_label": stage_label,
+                    "case_status": case.status,
+                    "evaluation_outcome": ev.outcome if ev else case.outcome,
+                    "proposal_state": proposal.state if proposal else None,
+                    "payment_state": intent.state if intent else None,
+                    "automation_mode": "AUTOMATED_POLICY",
+                    "quality_score": quality_report["score"],
+                    "quality_tier": quality_report["tier"],
+                    "quality_tier_label": quality_report["tier_label"],
+                    "segregation_bucket": quality_report["segregation_bucket"],
+                    "specificity_level": quality_report["specificity_level"],
+                    "missing_count": quality_report["missing_count"],
+                    "missing_details": quality_report["missing_details"],
+                    "quality_report": quality_report,
+                    "gst_status": gst_report["status"],
+                    "gst_regime": gst_report["regime"],
+                    "gst_issues": gst_report["issues"],
+                    "gst_report": gst_report,
+                    "source": ver.source,
+                    "version": ver.version,
+                    "created_by": case.created_by,
+                    "updated_at": case.updated_at.isoformat(),
+                }
+            )
+
+    if include_intake:
+        intake_service.ensure_serverless_seeded(rt, actor.organization_id)
+        intake_rows = intake_service.list_collected(rt, actor.organization_id, limit=200)
+        for rec in intake_rows:
+            if rec.status == CollectedStatus.VERIFIED_PROCESSED and rec.main_invoice_id:
+                continue  # Already represented by its live main-DB record
+            stage_map = {
+                CollectedStatus.COLLECTED: (
+                    "COLLECTED_AWAITING_ALLOWANCE",
+                    "Collected · Awaiting Allowance",
+                ),
+                CollectedStatus.UPDATED: (
+                    "UPDATED_AWAITING_ALLOWANCE",
+                    f"Updated (x{rec.update_count}) · Awaiting Allowance",
+                ),
+                CollectedStatus.ALLOWED: ("VERIFYING", "Allowed · Queued for Verification"),
+                CollectedStatus.PROCESSING: ("VERIFYING", "Processing into Core Verification"),
+                CollectedStatus.REJECTED: ("REJECTED_AT_INTAKE", "Rejected at Intake Gate"),
+                CollectedStatus.FAILED: ("BLOCKED", "Intake Processing Failed"),
+            }
+            stage, stage_label = stage_map.get(
+                rec.status, ("COLLECTED_AWAITING_ALLOWANCE", rec.status)
+            )
+            q_rep = rec.preliminary_quality_report or {}
+            g_rep = rec.preliminary_gst_report or {}
+            minor = _minor_opt(rec.total, rec.currency)
+            items.append(
+                {
+                    "origin": "SEPARATED_INTAKE_DB",
+                    "invoice_id": None,
+                    "case_id": str(rec.main_case_id) if rec.main_case_id else None,
+                    "intake_id": str(rec.id),
+                    "invoice_number": rec.invoice_number or rec.external_id,
+                    "vendor_name": rec.vendor_name,
+                    "vendor_gstin": rec.vendor_gstin,
+                    "invoice_date": rec.invoice_date,
+                    "due_date": rec.due_date,
+                    "currency": rec.currency,
+                    "amount": _money_out(minor, rec.currency) if minor is not None else None,
+                    "stage": stage,
+                    "stage_label": stage_label,
+                    "case_status": rec.status,
+                    "evaluation_outcome": None,
+                    "proposal_state": None,
+                    "payment_state": None,
+                    "automation_mode": "AWAITING_ALLOWANCE",
+                    "quality_score": rec.preliminary_quality_score or q_rep.get("score") or 0,
+                    "quality_tier": rec.preliminary_quality_tier
+                    or q_rep.get("tier")
+                    or QualityTier.POOR,
+                    "quality_tier_label": q_rep.get("tier_label")
+                    or rec.preliminary_quality_tier
+                    or "Tier D · Poor",
+                    "segregation_bucket": q_rep.get("segregation_bucket") or "NEEDS_ENRICHMENT",
+                    "specificity_level": q_rep.get("specificity_level") or "LOW",
+                    "missing_count": rec.preliminary_missing_count,
+                    "missing_details": q_rep.get("missing_details") or [],
+                    "quality_report": q_rep,
+                    "gst_status": rec.preliminary_gst_status or g_rep.get("status") or "INCOMPLETE",
+                    "gst_regime": g_rep.get("regime") or "INDIA_GST",
+                    "gst_issues": g_rep.get("issues") or [],
+                    "gst_report": g_rep,
+                    "source": "AUTO_COLLECTED",
+                    "version": rec.update_count + 1,
+                    "created_by": "system:intake-collector",
+                    "updated_at": rec.updated_at.isoformat(),
+                }
+            )
+
+    items.sort(key=lambda x: x["updated_at"], reverse=True)
+    return items
+
+
+@router.get("/invoices/status")
+def list_invoice_statuses(
+    stage: str | None = None,
+    quality_tier: str | None = None,
+    gst_status: str | None = None,
+    search: str | None = None,
+    include_intake: bool = True,
+    actor: Actor = Depends(require(Capability.INVOICE_STATUS_READ)),
+    rt: Runtime = Depends(get_runtime),
+):
+    """Universal invoice status board visible to operators, users, managers, admins and auditors."""
+    all_items = _collect_status_items(rt, actor, include_intake=include_intake)
+
+    by_stage: dict[str, int] = {}
+    by_tier: dict[str, int] = {
+        QualityTier.EXCELLENT: 0,
+        QualityTier.GOOD: 0,
+        QualityTier.FAIR: 0,
+        QualityTier.POOR: 0,
+    }
+    by_gst: dict[str, int] = {}
+    for item in all_items:
+        by_stage[item["stage"]] = by_stage.get(item["stage"], 0) + 1
+        t = item["quality_tier"]
+        by_tier[t] = by_tier.get(t, 0) + 1
+        g = item["gst_status"]
+        by_gst[g] = by_gst.get(g, 0) + 1
+
+    filtered = all_items
+    if stage:
+        filtered = [i for i in filtered if i["stage"] == stage]
+    if quality_tier:
+        filtered = [i for i in filtered if i["quality_tier"] == quality_tier]
+    if gst_status:
+        filtered = [i for i in filtered if i["gst_status"] == gst_status]
+    if search:
+        q = search.strip().lower()
+        filtered = [
+            i
+            for i in filtered
+            if q in (i["invoice_number"] or "").lower()
+            or q in (i["vendor_name"] or "").lower()
+            or q in (i["vendor_gstin"] or "").lower()
+        ]
+
+    segregated: dict[str, list[dict[str, Any]]] = {
+        QualityTier.EXCELLENT: [],
+        QualityTier.GOOD: [],
+        QualityTier.FAIR: [],
+        QualityTier.POOR: [],
+    }
+    for item in filtered:
+        segregated.setdefault(item["quality_tier"], []).append(item)
+
+    avg_score = (
+        round(sum(i["quality_score"] for i in all_items) / len(all_items), 1) if all_items else 0.0
+    )
+
+    return {
+        "viewer": {
+            "subject": actor.subject,
+            "roles": list(actor.roles),
+            "visibility": "ORGANIZATION_WIDE",
+        },
+        "summary": {
+            "total": len(all_items),
+            "average_quality_score": avg_score,
+            "by_stage": by_stage,
+            "by_quality_tier": by_tier,
+            "by_gst_status": by_gst,
+            "pending_intake_count": by_stage.get("COLLECTED_AWAITING_ALLOWANCE", 0)
+            + by_stage.get("UPDATED_AWAITING_ALLOWANCE", 0),
+            "auto_approved_or_settled_count": by_stage.get("AUTO_APPROVED", 0)
+            + by_stage.get("PAYMENT_PROCESSING", 0)
+            + by_stage.get("SETTLED", 0),
+            "blocked_or_review_count": by_stage.get("BLOCKED", 0)
+            + by_stage.get("NEEDS_REVIEW", 0)
+            + by_stage.get("NEEDS_INFORMATION", 0),
+        },
+        "segregated": segregated,
+        "items": filtered,
+    }
+
+
+@router.get("/invoices/quality-segregation")
+def quality_segregation_report(
+    include_intake: bool = True,
+    actor: Actor = Depends(require(Capability.INVOICE_STATUS_READ)),
+    rt: Runtime = Depends(get_runtime),
+):
+    """Quality & specificity segregation summary with missing-field analytics and GST status."""
+    items = _collect_status_items(rt, actor, include_intake=include_intake)
+    missing_counter: Counter[str] = Counter()
+    gst_issue_counter: Counter[str] = Counter()
+    buckets: dict[str, list[dict[str, Any]]] = {
+        QualityTier.EXCELLENT: [],
+        QualityTier.GOOD: [],
+        QualityTier.FAIR: [],
+        QualityTier.POOR: [],
+    }
+    for item in items:
+        buckets.setdefault(item["quality_tier"], []).append(item)
+        for m in item.get("missing_details") or []:
+            missing_counter[m["field"]] += 1
+        for issue in item.get("gst_issues") or []:
+            gst_issue_counter[issue] += 1
+
+    tier_stats = []
+    for tier in (QualityTier.EXCELLENT, QualityTier.GOOD, QualityTier.FAIR, QualityTier.POOR):
+        group = buckets[tier]
+        avg = round(sum(x["quality_score"] for x in group) / len(group), 1) if group else 0.0
+        tier_stats.append(
+            {
+                "tier": tier,
+                "count": len(group),
+                "average_score": avg,
+                "gst_verified_count": sum(1 for x in group if x["gst_status"] == "VERIFIED"),
+                "gst_failed_count": sum(1 for x in group if x["gst_status"] == "FAILED"),
+                "invoices": group,
+            }
+        )
+
+    return {
+        "total": len(items),
+        "average_score": (
+            round(sum(x["quality_score"] for x in items) / len(items), 1) if items else 0.0
+        ),
+        "top_missing_fields": [
+            {"field": f, "count": c} for f, c in missing_counter.most_common(10)
+        ],
+        "top_gst_issues": [
+            {"issue": issue, "count": c} for issue, c in gst_issue_counter.most_common(10)
+        ],
+        "tiers": tier_stats,
+    }
+
+
+@router.post("/invoices/assess-preview")
+def assess_invoice_preview(
+    body: AssessPreviewIn,
+    actor: Actor = Depends(require(Capability.INVOICE_STATUS_READ)),
+):
+    """Run live quality scoring and GST/taxation verification on a draft invoice payload."""
+    _ = actor
+    f = body.fields
+    currency = (f.currency or "INR").upper()
+    quality_report, gst_report = assess_invoice_quality(
+        invoice_number=f.invoice_number,
+        invoice_date=f.invoice_date,
+        due_date=f.due_date,
+        currency=currency,
+        subtotal_minor=_minor_opt(f.subtotal, currency),
+        tax_minor=_minor_opt(f.tax, currency),
+        total_minor=_minor_opt(f.total, currency),
+        cgst_minor=_minor_opt(f.cgst, currency),
+        sgst_minor=_minor_opt(f.sgst, currency),
+        igst_minor=_minor_opt(f.igst, currency),
+        po_number=f.po_number,
+        supplier_gstin=f.supplier_gstin,
+        buyer_gstin=f.buyer_gstin,
+        place_of_supply=f.place_of_supply,
+        lines=[line.model_dump() for line in body.lines],
+        has_document=body.has_document,
+        beneficiary_status="VERIFIED" if body.beneficiary_verified else "UNVERIFIED",
+    )
+    return {"quality": quality_report, "gst": gst_report}
+
+
 @router.get("/vendors")
 def list_vendors(
     actor: Actor = Depends(require(Capability.CASE_READ)), rt: Runtime = Depends(get_runtime)
@@ -162,6 +545,7 @@ def add_beneficiary(
                 account_holder=body.account_holder,
                 account_number=body.account_number,
                 ifsc=body.ifsc,
+                auto_verify=body.auto_verify,
             )
         )
 
@@ -208,12 +592,17 @@ def create_invoice(
             document_version_id=body.document_version_id,
             fields=fields,
             extract=body.extract,
+            auto_evaluate=body.auto_evaluate,
         )
+        ver = invoices.current_version(tx, invoice)
         return 201, {
             "case_id": str(case.id),
             "invoice_id": str(invoice.id),
             "status": case.status,
             "revision": case.revision,
+            "quality_score": ver.quality_score,
+            "quality_tier": ver.quality_tier,
+            "gst_status": ver.gst_status,
         }
 
     result = idempotency.run(
@@ -247,7 +636,13 @@ def correct_invoice(
             verify=body.verify,
             reason=body.reason,
         )
-        return {"invoice_id": str(invoice_id), "version": version.version}
+        return {
+            "invoice_id": str(invoice_id),
+            "version": version.version,
+            "quality_score": version.quality_score,
+            "quality_tier": version.quality_tier,
+            "gst_status": version.gst_status,
+        }
 
 
 @router.post("/cases/{case_id}/evaluations", status_code=202)

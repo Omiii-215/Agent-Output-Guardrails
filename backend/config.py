@@ -7,6 +7,7 @@ any other environment refuses to start with it enabled (see ADR README).
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -24,6 +25,11 @@ class Settings(BaseSettings):
 
     env: Environment = "development"
     database_url: str = "sqlite:///var/finguard.sqlite3"
+    # Physically separated database for automatically collected & updated invoices
+    # before they are allowed into the core financial verification database.
+    intake_database_url: str = "sqlite:///var/finguard_intake.sqlite3"
+    intake_watch_root: Path = Path("var/inbox")
+    intake_poll_seconds: int = Field(default=15, ge=1, le=3600)
     # Owner credentials for migrations/seeding; the runtime URL must not own tables.
     database_admin_url: str | None = None
     object_store_path: Path = Path("var/objects")
@@ -87,6 +93,16 @@ class Settings(BaseSettings):
             for name in ("simulator_webhook_secret", "object_grant_secret", "field_encryption_key"):
                 if getattr(self, name).startswith("dev-"):
                     raise ValueError(f"Set FINGUARD_{name.upper()} outside development.")
+        # Serverless hosts (e.g. Vercel) mount the code directory read-only;
+        # fall back to writable /tmp when no external intake DB URL is set.
+        if (self.serverless_db or os.environ.get("VERCEL")) and (
+            self.intake_database_url == "sqlite:///var/finguard_intake.sqlite3"
+        ):
+            self.intake_database_url = "sqlite:////tmp/finguard_intake.sqlite3"
+        if (self.serverless_db or os.environ.get("VERCEL")) and (
+            self.intake_watch_root == Path("var/inbox")
+        ):
+            self.intake_watch_root = Path("/tmp/finguard_inbox")
         return self
 
 

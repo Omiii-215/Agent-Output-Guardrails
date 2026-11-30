@@ -12,7 +12,21 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 FieldName = Literal[
-    "invoice_number", "invoice_date", "due_date", "currency", "total", "po_number", "vendor_name"
+    "invoice_number",
+    "invoice_date",
+    "due_date",
+    "currency",
+    "subtotal",
+    "tax",
+    "total",
+    "cgst",
+    "sgst",
+    "igst",
+    "supplier_gstin",
+    "buyer_gstin",
+    "place_of_supply",
+    "po_number",
+    "vendor_name",
 ]
 
 
@@ -38,6 +52,7 @@ class ExtractedLine(Strict):
     quantity: str
     unit_price: str
     tax_rate: str
+    hsn_sac: str | None = Field(default=None, max_length=20)
     citation: Citation
 
 

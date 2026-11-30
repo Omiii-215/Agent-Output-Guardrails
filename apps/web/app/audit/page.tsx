@@ -85,7 +85,7 @@ export default function Audit() {
       <Section title="Audit events">
         <label className="text-sm font-medium">
           Filter by action
-          <input value={action} onChange={(e) => setAction(e.target.value)} placeholder="e.g. approval.approved" />
+          <input value={action} onChange={(e) => setAction(e.target.value)} placeholder="e.g. proposal.auto_approved" />
         </label>
         <ErrorNote error={events.error} />
         <div className="overflow-x-auto">

@@ -141,7 +141,13 @@ def run_once(runtime: Runtime, *, max_jobs: int = 1000) -> int:
 
 
 def run_forever(runtime: Runtime, *, idle_sleep: float = 1.0) -> None:  # pragma: no cover
-    log.info("worker loop started")
+    from backend.intake.collector import collect_due_sources
+
+    log.info("worker loop started (with automated invoice intake collector)")
     while True:
+        try:
+            collect_due_sources(runtime)
+        except Exception:
+            log.exception("intake collector cycle failed")
         if run_once(runtime, max_jobs=100) == 0:
             time.sleep(idle_sleep)

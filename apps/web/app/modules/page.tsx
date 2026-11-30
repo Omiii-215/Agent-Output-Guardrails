@@ -23,7 +23,7 @@ export default function Modules() {
       <div>
         <h1 className="page-title">Modules</h1>
         <p className="page-description mt-1">
-          All eight workflows share identity, evidence, policies, approvals, the action gateway and audit. Modules not yet validated with a
+          All eight workflows share identity, separated intake collection, quality &amp; GST verification, policies, automated authorization, the action gateway and audit. Modules not yet validated with a
           customer describe their future scope only.
         </p>
       </div>

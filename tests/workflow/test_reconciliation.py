@@ -191,7 +191,7 @@ def test_concurrent_match_approvals_allocate_once(imported, db, world):
     from tests.support import actor_for
 
     match = imported.get("/v1/reconciliation/matches").json()[0]
-    actors = [actor_for(db, s, world.acme) for s in ("operator@acme.test", "approver@acme.test")]
+    actors = [actor_for(db, s, world.acme) for s in ("operator@acme.test", "manager@acme.test")]
     barrier, results = threading.Barrier(2), []
 
     def approve(actor):

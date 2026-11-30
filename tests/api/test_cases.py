@@ -34,7 +34,7 @@ def test_stale_revision_is_rejected(world, db, acme_operator):
     operator = world.acme_as("operator")
     ok = operator.post(
         f"/v1/cases/{case_id}/assign",
-        json={"owner_subject": "approver@acme.test", "expected_revision": 1},
+        json={"owner_subject": "manager@acme.test", "expected_revision": 1},
     )
     assert ok.status_code == 200 and ok.json()["revision"] == 2
     stale = operator.post(

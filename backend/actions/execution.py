@@ -1,8 +1,9 @@
-"""Controlled execution (LLD §7–9, diagram 07).
+"""Controlled automated execution (no human approver bottleneck).
 
 Intent → RESERVED: one short transaction locks intent, proposal and spend
-buckets in a fixed order, recomputes the digest, re-validates approvals,
-controls and source freshness, then reserves the amount.
+buckets in a fixed order, recomputes the payload digest, re-validates
+deterministic policy preflight, controls and source freshness, then reserves
+the amount.
 
 RESERVED → SUBMITTING: the execution claim is the authorization boundary.
 The stable provider key and request digest are persisted before the network
@@ -18,8 +19,6 @@ import uuid
 from typing import Any
 
 from backend.adapters.payments.simulator import FrozenAction, PaymentAdapter, ProviderTimeout
-from backend.approvals import service as approvals
-from backend.approvals.models import ApprovalRequest, RequestState
 from backend.cases import detail, hooks
 from backend.cases import service as cases
 from backend.cases.models import Case, CaseStatus
@@ -31,6 +30,7 @@ from backend.identity.roles import Capability
 from backend.persistence import jobs
 from backend.persistence.database import TenantSession
 from backend.policies import service as policies
+from backend.policies.models import Evaluation
 from backend.telemetry import audit
 
 from . import proposals, sources
@@ -75,36 +75,35 @@ def create_intent(
     actor: Actor,
     *,
     proposal_id: uuid.UUID,
-    approval_request_id: uuid.UUID,
     provider: str,
 ) -> ActionIntent:
-    """Create the single execution intent for an approved proposal.
+    """Create the single execution intent for an auto-authorized proposal.
 
     No action fields are accepted: amount, payee and mode come from the frozen
     proposal. Repeating the call returns the existing intent.
     """
-    actor.require(Capability.INTENT_CREATE)
+    if actor.actor_type != "system":
+        actor.require(Capability.INTENT_CREATE)
     proposal = tx.get(ActionProposal, proposal_id, for_update=True)
     existing = tx.first(tx.select(ActionIntent).where(ActionIntent.proposal_id == proposal.id))
     if existing is not None:
         return existing
-    request = tx.get(ApprovalRequest, approval_request_id, for_update=True)
-    if request.proposal_id != proposal.id:
-        raise Conflict("Approval belongs to another proposal", code="APPROVAL_MISMATCH")
-    if proposal.state != ProposalState.APPROVED or request.state != RequestState.APPROVED:
-        raise Conflict("Proposal is not approved", code="NOT_APPROVED")
-    if approvals.effective_state(request) == RequestState.EXPIRED:
-        raise Conflict("The approval expired", code="APPROVAL_EXPIRED")
-    _check_integrity(proposal, request)
-    if len(approvals.valid_approvals(tx, request)) < request.required_count:
-        raise Conflict("Approver authority changed; re-approval needed", code="APPROVER_REVOKED")
+    if proposal.state != ProposalState.AUTO_APPROVED:
+        raise Conflict("Proposal is not automatically authorized", code="NOT_AUTHORIZED")
+    _check_integrity(proposal)
+    if proposal.preflight_evaluation_id is None:
+        raise Conflict("Missing preflight authorization record", code="NOT_AUTHORIZED")
+    preflight_eval = tx.find(Evaluation, proposal.preflight_evaluation_id)
+    if preflight_eval is None or preflight_eval.outcome != "PASS":
+        raise Conflict("Preflight authorization is not valid", code="NOT_AUTHORIZED")
 
     intent_id = uuid.uuid4()
     intent = tx.add(
         ActionIntent(
             id=intent_id,
             proposal_id=proposal.id,
-            approval_request_id=request.id,
+            preflight_evaluation_id=proposal.preflight_evaluation_id,
+            authorization_mode="AUTOMATED_POLICY",
             case_id=proposal.case_id,
             action_digest=proposal.digest,
             mode=proposal.mode,
@@ -122,16 +121,20 @@ def create_intent(
         "intent.created",
         object_type="action_intent",
         object_id=intent.id,
-        data={"proposal_id": proposal.id, "digest": intent.action_digest},
+        data={
+            "proposal_id": proposal.id,
+            "digest": intent.action_digest,
+            "authorization_mode": intent.authorization_mode,
+        },
         simulated=intent.mode == "SIMULATED",
     )
     jobs.enqueue(tx, RESERVE_JOB, object_ref=intent.id, dedupe_key=str(intent.id))
     return intent
 
 
-def _check_integrity(proposal: ActionProposal, request: ApprovalRequest) -> None:
+def _check_integrity(proposal: ActionProposal) -> None:
     recomputed = digest(proposal.canonical_payload)
-    if not (recomputed == proposal.digest == request.action_digest):
+    if recomputed != proposal.digest:
         raise Conflict("Payload digest mismatch", code="DIGEST_MISMATCH")
 
 
@@ -143,10 +146,9 @@ def reserve(tx: TenantSession, intent_id: uuid.UUID, created_by: str) -> None:
     if intent.state != IntentState.CREATED:
         return
     proposal = tx.get(ActionProposal, intent.proposal_id, for_update=True)
-    request = tx.get(ApprovalRequest, intent.approval_request_id)
     case = cases.get_for_update(tx, intent.case_id)
 
-    problem = _recheck(tx, intent, proposal, request, case, created_by)
+    problem = _recheck(tx, intent, proposal, case, created_by)
     policy = policies.document_of(policies.active_policy(tx, proposals.POLICY_CODE))
     buckets = lock_buckets(tx, policy, intent.currency) if problem is None else []
     if problem is None and not buckets:
@@ -167,7 +169,7 @@ def reserve(tx: TenantSession, intent_id: uuid.UUID, created_by: str) -> None:
                 bucket_id=bucket.id, intent_id=intent.id, amount_minor=intent.amount_minor
             )
         )
-    _set(tx, intent, IntentState.RESERVED, "Preflight passed; amount reserved")
+    _set(tx, intent, IntentState.RESERVED, "Automated preflight passed; amount reserved")
     if case.status == CaseStatus.READY_FOR_ACTION:
         cases.transition(tx, case, CaseStatus.ACTION_PENDING, reason="Execution reserved")
     jobs.enqueue(tx, EXECUTE_JOB, object_ref=intent.id, dedupe_key=str(intent.id))
@@ -177,23 +179,28 @@ def _recheck(
     tx: TenantSession,
     intent: ActionIntent,
     proposal: ActionProposal,
-    request: ApprovalRequest,
     case: Case,
     created_by: str,
 ) -> str | None:
     """Re-validate everything dynamic immediately before reserving."""
     try:
-        _check_integrity(proposal, request)
+        _check_integrity(proposal)
     except Conflict:
         return "DIGEST_MISMATCH"
     if intent.action_digest != proposal.digest:
         return "DIGEST_MISMATCH"
-    if approvals.effective_state(request) != RequestState.APPROVED:
-        return "APPROVAL_NOT_VALID"
-    if len(approvals.valid_approvals(tx, request)) < request.required_count:
-        return "APPROVER_REVOKED"
     if case.status != CaseStatus.READY_FOR_ACTION:
         return f"CASE_{case.status}"
+    policy_ver = policies.active_policy(tx, proposals.POLICY_CODE)
+    policy_doc = policies.document_of(policy_ver)
+    if policy_doc.automation is not None:
+        if not policy_doc.automation.enabled:
+            return "AUTOMATION_DISABLED"
+        if (
+            policy_doc.automation.max_auto_amount_minor is not None
+            and intent.amount_minor > policy_doc.automation.max_auto_amount_minor
+        ):
+            return "AUTO_LIMIT_EXCEEDED"
     inputs, revisions = proposals.build_preflight_inputs(tx, proposal)
     # The intent's own proposal is not a duplicate of itself.
     inputs["duplicates"]["other_active_proposals"] = []
@@ -203,7 +210,7 @@ def _recheck(
         kind="EXECUTION",
         inputs=inputs,
         source_revision_map=revisions,
-        policy=policies.active_policy(tx, proposals.POLICY_CODE),
+        policy=policy_ver,
         created_by=created_by,
         proposal_id=proposal.id,
     )
@@ -457,7 +464,6 @@ def _inputs_changed(tx: TenantSession, case: Case, reason: str) -> None:
 
 
 def view(tx: TenantSession, intent: ActionIntent) -> dict[str, Any]:
-    request = tx.get(ApprovalRequest, intent.approval_request_id)
     attempts = tx.scalars(
         tx.select(ActionAttempt)
         .where(ActionAttempt.intent_id == intent.id)
@@ -475,9 +481,10 @@ def view(tx: TenantSession, intent: ActionIntent) -> dict[str, Any]:
         "action_digest": intent.action_digest,
         "amount_minor": str(intent.amount_minor),
         "currency": intent.currency,
-        "approval": {
-            "request_id": request.id,
-            "state": approvals.effective_state(request, used=True),
+        "authorization": {
+            "mode": intent.authorization_mode,
+            "state": "AUTO_APPROVED",
+            "preflight_evaluation_id": intent.preflight_evaluation_id,
         },
         "execution": {
             "state": intent.state,
@@ -512,15 +519,9 @@ def intents_section(tx: TenantSession, case: Case) -> detail.DetailSection:
         .where(ActionIntent.case_id == case.id)
         .order_by(ActionIntent.created_at.desc())
     )
-    proposal_ids = [
-        p.id for p in tx.scalars(tx.select(ActionProposal).where(ActionProposal.case_id == case.id))
-    ]
-    requests = tx.scalars(
-        tx.select(ApprovalRequest).where(ApprovalRequest.proposal_id.in_(proposal_ids))
-    )
     return detail.DetailSection(
         data={"intents": [view(tx, i) for i in intents]},
-        related_ids=[i.id for i in intents] + [r.id for r in requests],
+        related_ids=[i.id for i in intents],
     )
 
 

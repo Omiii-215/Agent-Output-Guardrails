@@ -85,7 +85,15 @@ class World:
 
 @pytest.fixture
 def app(db: Database, tmp_path: Path):
-    return create_app(Settings(env="test", object_store_path=tmp_path / "objects"), db=db)
+    return create_app(
+        Settings(
+            env="test",
+            object_store_path=tmp_path / "objects",
+            intake_database_url=f"sqlite:///{tmp_path / 'finguard_intake.sqlite3'}",
+            intake_watch_root=tmp_path / "inbox",
+        ),
+        db=db,
+    )
 
 
 @pytest.fixture
@@ -96,8 +104,8 @@ def world(db: Database, two_orgs, app) -> World:
     for org, domain in ((acme, "acme.test"), (globex, "globex.test")):
         add_member(db, org, f"admin@{domain}", ["org_admin"])
         add_member(db, org, f"operator@{domain}", ["finance_operator"])
-        add_member(db, org, f"approver@{domain}", ["finance_approver"], limit_minor=10_000_000_00)
-        add_member(db, org, f"approver2@{domain}", ["finance_approver"], limit_minor=50_000_00)
+        add_member(db, org, f"manager@{domain}", ["manager"])
+        add_member(db, org, f"user@{domain}", ["user"])
         add_member(db, org, f"auditor@{domain}", ["auditor"])
         add_member(db, org, f"author@{domain}", ["policy_author"])
         add_member(db, org, f"publisher@{domain}", ["policy_publisher"])

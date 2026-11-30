@@ -27,12 +27,24 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
     "invoice_date": re.compile(r"Invoice\s*Date\s*[:\-]?\s*(\d{4}-\d{2}-\d{2})", re.I),
     "due_date": re.compile(r"Due\s*Date\s*[:\-]?\s*(\d{4}-\d{2}-\d{2})", re.I),
     "po_number": re.compile(r"PO\s*(?:No\.?|Number|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-]*)", re.I),
+    "supplier_gstin": re.compile(
+        r"(?:Supplier\s+|Vendor\s+)?GSTIN\s*[:\-]?\s*([0-9A-Z]{15})", re.I
+    ),
+    "buyer_gstin": re.compile(r"Buyer\s+GSTIN\s*[:\-]?\s*([0-9A-Z]{15})", re.I),
+    "place_of_supply": re.compile(r"Place\s+of\s+Supply\s*[:\-]?\s*([A-Za-z0-9 &\-]{2,40})", re.I),
+    "subtotal": re.compile(r"Sub\s*total\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
+    "tax": re.compile(
+        r"(?:Total\s+)?(?:GST|Tax)\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I
+    ),
+    "cgst": re.compile(r"CGST\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
+    "sgst": re.compile(r"SGST\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
+    "igst": re.compile(r"IGST\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
     "total": re.compile(r"Grand\s*Total\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
 }
 # ISO codes the platform accepts; a bare "$" is ambiguous (USD, SGD, ...) so it is ignored.
 _CURRENCY = re.compile(r"\b(INR|USD|EUR|GBP|SGD|AED|JPY|KWD|BHD)\b|₹")
 _LINE = re.compile(
-    r"^(?P<desc>[^|\n]+?)\s*\|\s*(?P<qty>\d+(?:\.\d+)?)\s*\|\s*(?P<price>[\d,]+\.\d{2})"
+    r"^(?P<desc>[^|\n]+?)\s*\|\s*(?:(?P<hsn>\d{4,8})\s*\|\s*)?(?P<qty>\d+(?:\.\d+)?)\s*\|\s*(?P<price>[\d,]+\.\d{2})"
     r"\s*\|\s*(?P<tax>\d+(?:\.\d+)?)%\s*$",
     re.M,
 )
@@ -57,7 +69,11 @@ class FakeModelProvider:
                     continue
                 m = pattern.search(text)
                 if m:
-                    value = m.group(1).replace(",", "") if name == "total" else m.group(1)
+                    value = (
+                        m.group(1).replace(",", "")
+                        if name in ("subtotal", "tax", "total", "cgst", "sgst", "igst")
+                        else m.group(1).strip()
+                    )
                     fields.append(
                         ExtractedField(
                             name=name,
@@ -85,6 +101,7 @@ class FakeModelProvider:
                         quantity=m.group("qty"),
                         unit_price=m.group("price").replace(",", ""),
                         tax_rate=_pct(m.group("tax")),
+                        hsn_sac=m.group("hsn"),
                         citation=Citation(page=page, start=m.start(), end=m.end()),
                     )
                 )

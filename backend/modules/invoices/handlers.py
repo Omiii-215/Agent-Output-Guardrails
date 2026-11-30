@@ -107,11 +107,13 @@ def invoice_section(tx: TenantSession, case: Case) -> detail.DetailSection:
                     "document_version_id": item.document_version_id,
                 }
     cur = version.currency
+    quality_report, gst_report = service._score_version(tx, invoice, vendor, version)
     data = {
         "invoice": {
             "id": invoice.id,
             "version": version.version,
             "document_version_id": invoice.document_version_id,
+            "intake_record_id": invoice.intake_record_id,
             "source": version.source,
             "number": version.number_raw,
             "invoice_date": version.invoice_date,
@@ -120,10 +122,21 @@ def invoice_section(tx: TenantSession, case: Case) -> detail.DetailSection:
             "subtotal": _money(version.subtotal_minor, cur),
             "tax": _money(version.tax_minor, cur),
             "total": _money(version.total_minor, cur),
+            "cgst": _money(version.cgst_minor, cur),
+            "sgst": _money(version.sgst_minor, cur),
+            "igst": _money(version.igst_minor, cur),
+            "supplier_gstin": version.supplier_gstin or vendor.tax_id,
+            "buyer_gstin": version.buyer_gstin,
+            "place_of_supply": version.place_of_supply,
             "po_number": version.po_number,
             "lines": version.lines,
             "field_status": version.field_status,
+            "quality_score": quality_report["score"],
+            "quality_tier": quality_report["tier"],
+            "gst_status": gst_report["status"],
         },
+        "quality": quality_report,
+        "gst": gst_report,
         "vendor": {"id": vendor.id, "name": vendor.name, "tax_id": vendor.tax_id},
         "beneficiary": (
             {

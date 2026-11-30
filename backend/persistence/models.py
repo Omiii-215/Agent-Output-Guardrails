@@ -4,7 +4,6 @@ from backend.actions import models as action_models  # noqa: F401
 from backend.adapters.object_store import db_store  # noqa: F401
 from backend.adapters.payments import simulator  # noqa: F401
 from backend.ai import explanations  # noqa: F401
-from backend.approvals import models as approval_models  # noqa: F401
 from backend.audit import exports as audit_exports  # noqa: F401
 from backend.cases import models as case_models  # noqa: F401
 from backend.evidence import models as evidence_models  # noqa: F401

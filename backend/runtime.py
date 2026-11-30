@@ -12,6 +12,7 @@ from backend.adapters.object_store.store import LocalObjectStore, ObjectStore
 from backend.adapters.payments.simulator import PaymentAdapter, SimulatedPaymentProvider
 from backend.config import Settings
 from backend.evidence.inspection import Scanner, SignatureScanner
+from backend.intake.database import IntakeDatabase
 from backend.persistence.database import Database
 
 
@@ -19,6 +20,7 @@ from backend.persistence.database import Database
 class Runtime:
     settings: Settings
     db: Database
+    intake_db: IntakeDatabase
     objects: ObjectStore
     grants: GrantSigner
     scanner: Scanner
@@ -27,7 +29,9 @@ class Runtime:
     payments: PaymentAdapter
 
 
-def build_runtime(settings: Settings, db: Database | None = None) -> Runtime:
+def build_runtime(
+    settings: Settings, db: Database | None = None, intake_db: IntakeDatabase | None = None
+) -> Runtime:
     if db is None:
         engine_kwargs = {}
         if settings.serverless_db and settings.database_url.startswith("postgresql"):
@@ -35,9 +39,17 @@ def build_runtime(settings: Settings, db: Database | None = None) -> Runtime:
 
             engine_kwargs = {"poolclass": NullPool, "connect_args": {"prepare_threshold": None}}
         db = Database(settings.database_url, admin_url=settings.database_admin_url, **engine_kwargs)
+    if intake_db is None:
+        intake_kwargs = {}
+        if settings.serverless_db and settings.intake_database_url.startswith("postgresql"):
+            from sqlalchemy.pool import NullPool
+
+            intake_kwargs = {"poolclass": NullPool, "connect_args": {"prepare_threshold": None}}
+        intake_db = IntakeDatabase(settings.intake_database_url, **intake_kwargs)
     return Runtime(
         settings=settings,
         db=db,
+        intake_db=intake_db,
         objects=build_object_store(settings, db),
         grants=GrantSigner(settings.object_grant_secret, settings.object_grant_ttl_seconds),
         scanner=SignatureScanner(),

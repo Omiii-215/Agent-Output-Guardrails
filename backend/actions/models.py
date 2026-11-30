@@ -26,12 +26,9 @@ def _fk(local: str, table: str) -> ForeignKeyConstraint:
 
 class ProposalState:
     PREFLIGHT_PENDING = "PREFLIGHT_PENDING"
-    READY_FOR_APPROVAL = "READY_FOR_APPROVAL"
+    AUTO_APPROVED = "AUTO_APPROVED"
     NEEDS_REVIEW = "NEEDS_REVIEW"
     BLOCKED = "BLOCKED"
-    AWAITING_APPROVAL = "AWAITING_APPROVAL"
-    APPROVED = "APPROVED"
-    REJECTED = "REJECTED"
     STALE = "STALE"
     SUPERSEDED = "SUPERSEDED"
     INTENT_CREATED = "INTENT_CREATED"
@@ -40,10 +37,8 @@ class ProposalState:
 ACTIVE_PROPOSAL_STATES = frozenset(
     {
         ProposalState.PREFLIGHT_PENDING,
-        ProposalState.READY_FOR_APPROVAL,
+        ProposalState.AUTO_APPROVED,
         ProposalState.NEEDS_REVIEW,
-        ProposalState.AWAITING_APPROVAL,
-        ProposalState.APPROVED,
         ProposalState.INTENT_CREATED,
     }
 )
@@ -71,6 +66,8 @@ class ActionProposal(TenantMixin, TimestampMixin, Base):
     source_revision_map: Mapped[dict[str, Any]] = mapped_column(default=dict)
     state: Mapped[str] = mapped_column(String(30), default=ProposalState.PREFLIGHT_PENDING)
     state_reason: Mapped[str | None] = mapped_column(String(1000))
+    preflight_evaluation_id: Mapped[uuid.UUID | None] = mapped_column(default=None)
+    auto_authorized_at: Mapped[datetime | None] = mapped_column(default=None)
     revision: Mapped[int] = mapped_column(default=1)
     superseded_by: Mapped[uuid.UUID | None]
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
@@ -136,18 +133,18 @@ class IntentState:
 
 
 class ActionIntent(TenantMixin, TimestampMixin, Base):
-    """One logical execution of an approved proposal, with a stable provider key."""
+    """One logical execution of an auto-authorized proposal, with a stable provider key."""
 
     __tablename__ = "action_intent"
     __table_args__ = (
         _fk("proposal_id", "action_proposal"),
-        _fk("approval_request_id", "approval_request"),
         UniqueConstraint("organization_id", "proposal_id"),
         UniqueConstraint("organization_id", "provider_idempotency_key"),
     )
 
     proposal_id: Mapped[uuid.UUID]
-    approval_request_id: Mapped[uuid.UUID]
+    preflight_evaluation_id: Mapped[uuid.UUID | None] = mapped_column(default=None)
+    authorization_mode: Mapped[str] = mapped_column(String(30), default="AUTOMATED_POLICY")
     case_id: Mapped[uuid.UUID]
     action_digest: Mapped[str] = mapped_column(String(80))
     mode: Mapped[str] = mapped_column(String(20))

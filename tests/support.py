@@ -67,44 +67,67 @@ def actor_for(db, subject, organization_id):
 
 # -- invoice workflow helpers ---------------------------------------------------
 
+VALID_SUPPLIER_GSTIN = "27AABCS1429B1ZU"
+VALID_BUYER_GSTIN = "27AAACA1234E1ZC"
+
 STANDARD_LINES = [
-    {"description": "Steel brackets", "quantity": "10", "unit_price": "450.00", "tax_rate": "0.18"},
-    {"description": "Freight", "quantity": "1", "unit_price": "500.00", "tax_rate": "0.18"},
+    {
+        "description": "Heavy-duty steel mounting brackets",
+        "hsn_sac": "730890",
+        "quantity": "10",
+        "unit_price": "450.00",
+        "tax_rate": "0.18",
+    },
+    {
+        "description": "Local flatbed freight delivery",
+        "hsn_sac": "996511",
+        "quantity": "1",
+        "unit_price": "500.00",
+        "tax_rate": "0.18",
+    },
 ]
 STANDARD_TOTAL = "5900.00"  # (4500 + 500) x 1.18
 
 
-def make_vendor(world, name="Shree Ganesh Metals", *, verified=True, account="123456789012"):
+def make_vendor(
+    world,
+    name="Shree Ganesh Metals",
+    *,
+    verified=True,
+    account="123456789012",
+    tax_id=VALID_SUPPLIER_GSTIN,
+):
     operator = world.acme_as("operator")
-    vendor = operator.post("/v1/vendors", json={"name": name, "tax_id": "27AAAAA0000A1Z5"})
+    vendor = operator.post("/v1/vendors", json={"name": name, "tax_id": tax_id})
     assert vendor.status_code == 201, vendor.text
     vendor = vendor.json()
     ben = operator.post(
         f"/v1/vendors/{vendor['id']}/beneficiaries",
-        json={"account_holder": name, "account_number": account, "ifsc": "HDFC0001234"},
+        json={
+            "account_holder": name,
+            "account_number": account,
+            "ifsc": "HDFC0001234",
+            "auto_verify": verified,
+        },
     ).json()
-    if verified:
-        resp = world.acme_as("approver").post(
-            f"/v1/beneficiaries/{ben['id']}/verification",
-            json={"decision": "VERIFIED", "note": "Confirmed by phone with vendor"},
-        )
-        assert resp.status_code == 200, resp.text
     return vendor["id"], ben["id"]
 
 
 def make_invoice(
     world, vendor_id, number="INV-1001", total=STANDARD_TOTAL, *, lines=None, headers=None, **fields
 ):
+    base_fields = {
+        "invoice_number": number,
+        "invoice_date": "2026-10-01",
+        "due_date": "2026-10-31",
+        "currency": "INR",
+        "total": total,
+        "po_number": "PO-77",
+        **fields,
+    }
     body = {
         "vendor_id": vendor_id,
-        "fields": {
-            "invoice_number": number,
-            "invoice_date": "2026-10-01",
-            "currency": "INR",
-            "total": total,
-            "po_number": "PO-77",
-            **fields,
-        },
+        "fields": base_fields,
         "lines": STANDARD_LINES if lines is None else lines,
     }
     resp = world.acme_as("operator").post("/v1/invoices", json=body, headers=headers or {})
@@ -119,14 +142,13 @@ def case_detail(world, case_id, persona="operator"):
 
 
 def evaluate(world, runtime, case_id):
-    from backend.worker import run_once
-
+    """Run only the DOCUMENT evaluation job (stopping before auto-proposal for step tests)."""
     revision = case_detail(world, case_id)["case"]["revision"]
     resp = world.acme_as("operator").post(
         f"/v1/cases/{case_id}/evaluations", json={"expected_revision": revision}
     )
     assert resp.status_code == 202, resp.text
-    run_once(runtime)
+    run_jobs(runtime, "invoices.evaluate")
     return case_detail(world, case_id)
 
 
@@ -157,39 +179,21 @@ def proposal_body(detail, **overrides):
 
 
 def propose(world, runtime, detail, persona="operator", **overrides):
-    from backend.worker import run_once
-
+    """Create a proposal and run its preflight job only (stopping before auto-execute)."""
     resp = world.acme_as(persona).post(
         "/v1/action-proposals", json=proposal_body(detail, **overrides)
     )
     assert resp.status_code == 201, resp.text
-    run_once(runtime)
+    run_jobs(runtime, "actions.preflight")
     return world.acme_as(persona).get(f"/v1/action-proposals/{resp.json()['id']}").json()
 
 
-def request_approval(world, proposal, persona="operator"):
-    resp = world.acme_as(persona).post(
-        "/v1/approval-requests", json={"proposal_id": proposal["id"]}
-    )
-    assert resp.status_code == 201, (resp.text, proposal.get("preflight"))
-    return resp.json()
-
-
-def decide(world, request, persona="approver", decision="APPROVE", reason="Checked evidence"):
-    current = world.acme_as("approver").get(f"/v1/approval-requests/{request['id']}").json()
-    return world.acme_as(persona).post(
-        f"/v1/approval-requests/{request['id']}/decisions",
-        json={"decision": decision, "reason": reason, "expected_revision": current["revision"]},
-    )
-
-
-def approved_proposal(world, runtime, **invoice_kwargs):
+def auto_approved_proposal(world, runtime, **invoice_kwargs):
+    """Evaluate a clean invoice and run preflight to AUTO_APPROVED (no human approver)."""
     detail = reviewed_case(world, runtime, **invoice_kwargs)
     proposal = propose(world, runtime, detail)
-    request = request_approval(world, proposal)
-    resp = decide(world, request)
-    assert resp.status_code == 201, resp.text
-    return detail, proposal, resp.json()
+    assert proposal["state"] == "AUTO_APPROVED", proposal
+    return detail, proposal
 
 
 def run_jobs(runtime, *job_types):
@@ -205,10 +209,10 @@ def run_jobs(runtime, *job_types):
     return count
 
 
-def create_intent(world, proposal, request, persona="operator"):
+def create_intent(world, proposal, persona="operator"):
     resp = world.acme_as(persona).post(
         "/v1/action-intents",
-        json={"proposal_id": proposal["id"], "approval_request_id": request["id"]},
+        json={"proposal_id": proposal["id"]},
     )
     assert resp.status_code == 202, resp.text
     return resp.json()

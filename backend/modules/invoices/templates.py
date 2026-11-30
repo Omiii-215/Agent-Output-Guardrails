@@ -14,13 +14,26 @@ _CLEAN = {
     "fields": {
         name: {"value": "x", "status": "VERIFIED", "evidence_refs": []} for name in REQUIRED_FIELDS
     },
+    "vendor": {"name": "Clean Vendor", "tax_id": "27AABCS1429B1ZU"},
     "invoice": {
         "number_normalized": "INV1",
         "currency": "INR",
+        "subtotal_minor": "10000",
+        "tax_minor": "1800",
         "total_minor": "11800",
+        "supplier_gstin": "27AABCS1429B1ZU",
         "po_number": "PO-1",
-        "lines": [{"quantity": "1", "unit_price": "100.00", "tax_rate": "0.18"}],
+        "lines": [
+            {
+                "description": "Industrial steel brackets",
+                "quantity": "1",
+                "unit_price": "100.00",
+                "tax_rate": "0.18",
+                "hsn_sac": "7308",
+            }
+        ],
     },
+    "quality": {"score": 88, "tier": "EXCELLENT", "missing_count": 0, "missing_details": []},
     "beneficiary": {"revision": 1, "verification_status": "VERIFIED"},
     "duplicates": {"paid": [], "open": [], "similar": []},
 }
@@ -42,7 +55,10 @@ def _variant(**changes: Any) -> dict[str, Any]:
 INVOICE_PREFLIGHT: dict[str, Any] = {
     "policy_code": "invoice-preflight",
     "module": "invoices",
-    "description": "First-release invoice checks: fields, arithmetic, duplicates, payee.",
+    "description": (
+        "Automated invoice verification: fields, arithmetic, GST/taxation, "
+        "quality score, duplicates, payee."
+    ),
     "rounding": "HALF_UP",
     "rules": [
         {
@@ -60,6 +76,18 @@ INVOICE_PREFLIGHT: dict[str, Any] = {
             "version": 1,
             "parameters": {"tolerance_minor": 0},
             "on_fail": "BLOCK",
+        },
+        {
+            "code": "invoice.gst_tax_valid",
+            "version": 1,
+            "parameters": {"tolerance_minor": 1},
+            "on_fail": "BLOCK",
+        },
+        {
+            "code": "invoice.quality_threshold",
+            "version": 1,
+            "parameters": {"min_score": 45},
+            "on_fail": "REVIEW",
         },
         {"code": "invoice.paid_duplicate", "version": 1, "on_fail": "BLOCK"},
         {"code": "invoice.duplicate_candidate", "version": 1, "on_fail": "REVIEW"},
@@ -90,6 +118,23 @@ INVOICE_PREFLIGHT: dict[str, Any] = {
             "name": "total mismatch blocks",
             "inputs": _variant(invoice__total_minor="12000"),
             "expected_outcome": "BLOCK",
+        },
+        {
+            "name": "invalid GSTIN checksum blocks",
+            "inputs": _variant(invoice__supplier_gstin="27AABCS1429B1Z9"),
+            "expected_outcome": "BLOCK",
+        },
+        {
+            "name": "low quality score routes to review",
+            "inputs": _variant(
+                quality={
+                    "score": 32,
+                    "tier": "POOR",
+                    "missing_count": 4,
+                    "missing_details": [{"field": "po_number"}],
+                }
+            ),
+            "expected_outcome": "REVIEW",
         },
         {
             "name": "paid duplicate blocks",

@@ -126,8 +126,8 @@ def test_finding_resolution_rules(world, db, acme_operator):
     with db.tenant(world.acme) as tx:
         finding_id = policies.findings_for(tx, evaluation_id)[0].finding.id
 
-    approver = world.acme_as("approver")
-    resolved = approver.post(
+    manager = world.acme_as("manager")
+    resolved = manager.post(
         f"/v1/findings/{finding_id}/resolutions",
         json={"resolution_code": "LEGITIMATE_DIFFERENCE", "reason": "Rounding agreed"},
     )
@@ -147,7 +147,7 @@ def test_finding_resolution_rules(world, db, acme_operator):
             tx, acme_operator, newer_finding, resolution_code="OK_OK", reason="mine"
         )
     assert (
-        world.globex_as("approver")
+        world.globex_as("manager")
         .post(
             f"/v1/findings/{newer_finding}/resolutions",
             json={"resolution_code": "OK_OK", "reason": "probe"},
@@ -162,8 +162,8 @@ def test_block_findings_cannot_be_resolved(world, db, acme_operator):
     _, evaluation_id = _evaluated_case(db, world, acme_operator, {"a": 1, "b": 2})
     with db.tenant(world.acme) as tx:
         finding = policies.findings_for(tx, evaluation_id)[0].finding
-    approver = world.acme_as("approver")
-    resp = approver.post(
+    manager = world.acme_as("manager")
+    resp = manager.post(
         f"/v1/findings/{finding.id}/resolutions",
         json={"resolution_code": "OVERRIDE", "reason": "please"},
     )

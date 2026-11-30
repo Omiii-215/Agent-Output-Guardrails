@@ -69,6 +69,7 @@ class Invoice(TenantMixin, TimestampMixin, Base):
     case_id: Mapped[uuid.UUID] = mapped_column(index=True)
     vendor_id: Mapped[uuid.UUID]
     document_version_id: Mapped[uuid.UUID | None]
+    intake_record_id: Mapped[uuid.UUID | None] = mapped_column(default=None)
     current_version: Mapped[int] = mapped_column(default=1)
 
 
@@ -93,11 +94,22 @@ class InvoiceVersion(TenantMixin, TimestampMixin, Base):
     subtotal_minor: Mapped[int | None] = mapped_column(BigInteger)
     tax_minor: Mapped[int | None] = mapped_column(BigInteger)
     total_minor: Mapped[int | None] = mapped_column(BigInteger)
+    cgst_minor: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    sgst_minor: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    igst_minor: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    supplier_gstin: Mapped[str | None] = mapped_column(String(30), default=None)
+    buyer_gstin: Mapped[str | None] = mapped_column(String(30), default=None)
+    place_of_supply: Mapped[str | None] = mapped_column(String(60), default=None)
     po_number: Mapped[str | None] = mapped_column(String(100))
     lines: Mapped[list[Any]] = mapped_column(default=list)
     field_status: Mapped[dict[str, Any]] = mapped_column(default=dict)
     extraction_meta: Mapped[dict[str, Any]] = mapped_column(default=dict)
-    source: Mapped[str] = mapped_column(String(20))  # MANUAL | EXTRACTED | CORRECTION
+    quality_score: Mapped[int | None] = mapped_column(default=None)
+    quality_tier: Mapped[str | None] = mapped_column(String(20), default=None)
+    gst_status: Mapped[str | None] = mapped_column(String(20), default=None)
+    quality_report: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    gst_report: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    source: Mapped[str] = mapped_column(String(20))  # MANUAL | EXTRACTED | CORRECTION | INTAKE
     reason: Mapped[str | None] = mapped_column(String(1000))
     created_by: Mapped[str] = mapped_column(String(200))
 

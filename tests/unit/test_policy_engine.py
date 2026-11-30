@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from backend.domain.outcomes import Outcome, RuleResult
 from backend.policies import engine
 from backend.policies.engine import RuleOutput, rule
-from backend.policies.schema import ApprovalConfig, PolicyDocument
+from backend.policies.schema import AutomationConfig, PolicyDocument
 
 
 class ToleranceParams(BaseModel):
@@ -100,7 +100,9 @@ def test_regression_scenarios():
     assert engine.run_scenarios(policy) == ["wrong: expected PASS, got BLOCK"]
 
 
-def test_approval_tiers():
-    cfg = ApprovalConfig(count=1, tiers=[{"above_minor": 100_000_00, "count": 2}])
-    assert cfg.approvals_required(50_000_00) == 1
-    assert cfg.approvals_required(100_000_01) == 2
+def test_automation_config_defaults():
+    cfg = AutomationConfig(max_auto_amount_minor=100_000_00)
+    assert cfg.enabled is True
+    assert cfg.auto_propose_on_pass is True
+    assert cfg.auto_execute_on_preflight_pass is True
+    assert cfg.max_auto_amount_minor == 100_000_00

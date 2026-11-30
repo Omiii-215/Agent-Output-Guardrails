@@ -121,10 +121,9 @@ def emergency_stop(
 
 
 class IntentIn(Strict):
-    """Only references. Amount, payee and mode always come from the frozen proposal."""
+    """Only references; amount, payee, and mode come from the frozen auto-authorized proposal."""
 
     proposal_id: uuid.UUID
-    approval_request_id: uuid.UUID
 
 
 class AdvanceIn(Strict):
@@ -143,7 +142,6 @@ def create_intent(
             tx,
             actor,
             proposal_id=body.proposal_id,
-            approval_request_id=body.approval_request_id,
             provider=rt.payments.name,
         )
         return 202, execution.view(tx, intent)

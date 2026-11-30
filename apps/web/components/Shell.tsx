@@ -9,22 +9,40 @@ import { api } from "@/lib/api";
 
 const NAV = [
   { href: "/", label: "Overview", icon: "grid" },
-  { href: "/queue", label: "Review queue", icon: "list" },
+  { href: "/invoices/status", label: "Invoice Status", icon: "pulse" },
+  { href: "/invoices/quality", label: "Quality & GST", icon: "star" },
+  { href: "/intake", label: "Auto Intake DB", icon: "database" },
+  { href: "/queue", label: "Work queue", icon: "list" },
   { href: "/invoices/new", label: "New invoice", icon: "plus" },
-  { href: "/approvals", label: "Approvals", icon: "check" },
   { href: "/reconciliation", label: "Reconciliation", icon: "arrows" },
   { href: "/policies", label: "Policies", icon: "shield" },
   { href: "/audit", label: "Audit", icon: "history" },
   { href: "/modules", label: "Modules", icon: "layers" },
 ];
 
-// Simple SVG icons rendered inline to avoid any dependency
 function NavIcon({ name }: { name: string }) {
   const icons: Record<string, ReactNode> = {
     grid: (
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <rect x="1" y="1" width="6" height="6" rx="1" /><rect x="9" y="1" width="6" height="6" rx="1" />
         <rect x="1" y="9" width="6" height="6" rx="1" /><rect x="9" y="9" width="6" height="6" rx="1" />
+      </svg>
+    ),
+    pulse: (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="1 8 4 8 6 3 9 13 11 8 15 8" />
+      </svg>
+    ),
+    star: (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M8 1.5l2 4.1 4.5.6-3.2 3.2.8 4.5L8 11.7 3.9 13.9l.8-4.5-3.2-3.2 4.5-.6z" />
+      </svg>
+    ),
+    database: (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <ellipse cx="8" cy="3.5" rx="6" ry="2.2" />
+        <path d="M2 3.5v9c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2v-9" />
+        <path d="M2 8c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2" />
       </svg>
     ),
     list: (
@@ -37,11 +55,6 @@ function NavIcon({ name }: { name: string }) {
     plus: (
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
         <line x1="8" y1="3" x2="8" y2="13" /><line x1="3" y1="8" x2="13" y2="8" />
-      </svg>
-    ),
-    check: (
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="3 8 7 12 13 4" />
       </svg>
     ),
     arrows: (
@@ -90,7 +103,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const isPublic = path === "/login" || path === "/how-it-works";
   const navRef = useRef<HTMLDivElement>(null);
 
-  // In the compact top bar the nav scrolls sideways; keep the current page's tab in view.
   useEffect(() => {
     const active = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
     if (active && window.matchMedia("(max-width: 1023px)").matches) {
@@ -99,7 +111,6 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [path, session]);
 
   useEffect(() => {
-    // Keep the query (for example ?persona=operator from the website) so sign-in can use it.
     if (ready && !session && !isPublic) router.replace("/login" + window.location.search);
   }, [ready, session, isPublic, router]);
 
@@ -133,7 +144,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="sidebar-brand-name wordmark">
             FIN<span>GUARD</span>
           </div>
-          <div className="sidebar-brand-tagline">Evidence &amp; control desk</div>
+          <div className="sidebar-brand-tagline">Automated invoice control desk</div>
         </div>
         <div className="sidebar-nav" ref={navRef}>
           <ul>
@@ -163,8 +174,10 @@ export function Shell({ children }: { children: ReactNode }) {
       </nav>
       <main id="main" className="page-content flex-1 space-y-5">
         <div className="notice-banner notice-banner--info">
-          <span className="stamp" style={{ flexShrink: 0 }}>Dashboard</span>
-          <span>This runs on sample data and payments are simulated. No real bank or customer data is connected.</span>
+          <span className="stamp" style={{ flexShrink: 0 }}>Automated Mode</span>
+          <span>
+            Human approvers removed &mdash; verified invoices pass deterministic Quality, GST &amp; Policy checks for automated authorization (simulated payouts).
+          </span>
         </div>
         {children}
       </main>

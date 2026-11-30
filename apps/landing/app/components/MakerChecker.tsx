@@ -5,12 +5,11 @@ import { useReducedMotion, useInView } from "@/lib/hooks";
 
 type AnimationPhase =
   | "idle"
-  | "click-jamie"
-  | "shake-jamie"
-  | "stamp-denied"
-  | "activate-morgan"
-  | "click-morgan"
-  | "stamp-approved"
+  | "collected"
+  | "updated"
+  | "allowed"
+  | "quality-gst"
+  | "auto-approved"
   | "lock-digest"
   | "done";
 
@@ -36,21 +35,19 @@ export default function MakerChecker() {
       });
 
     (async () => {
-      await delay(1000);
-      setPhase("click-jamie");
-      await delay(300);
-      setPhase("shake-jamie");
       await delay(600);
-      setPhase("stamp-denied");
-      await delay(1500);
-      setPhase("activate-morgan");
-      await delay(600);
-      setPhase("click-morgan");
-      await delay(400);
-      setPhase("stamp-approved");
-      await delay(800);
+      setPhase("collected");
+      await delay(900);
+      setPhase("updated");
+      await delay(900);
+      setPhase("allowed");
+      await delay(900);
+      setPhase("quality-gst");
+      await delay(900);
+      setPhase("auto-approved");
+      await delay(700);
       setPhase("lock-digest");
-      await delay(600);
+      await delay(500);
       setPhase("done");
     })();
 
@@ -66,152 +63,142 @@ export default function MakerChecker() {
 
   const phaseIndex = [
     "idle",
-    "click-jamie",
-    "shake-jamie",
-    "stamp-denied",
-    "activate-morgan",
-    "click-morgan",
-    "stamp-approved",
+    "collected",
+    "updated",
+    "allowed",
+    "quality-gst",
+    "auto-approved",
     "lock-digest",
     "done",
   ].indexOf(phase);
 
   const isDone = phase === "done";
-  const showDeniedStamp = phaseIndex >= 3 || isDone;
-  const morganActive = phaseIndex >= 4 || isDone;
-  const morganClicked = phaseIndex >= 5 || isDone;
-  const showApprovedStamp = phaseIndex >= 6 || isDone;
-  const digestLocked = phaseIndex >= 7 || isDone;
+  const isUpdated = phaseIndex >= 2 || isDone;
+  const isAllowed = phaseIndex >= 3 || isDone;
+  const qualityChecked = phaseIndex >= 4 || isDone;
+  const showAutoApproved = phaseIndex >= 5 || isDone;
+  const digestLocked = phaseIndex >= 6 || isDone;
 
   return (
     <section ref={ref} className="relative bg-bone py-24 md:py-32 overflow-hidden">
-      {/* Section number */}
-      <div aria-hidden="true" className="hidden lg:block absolute top-8 left-8 text-ledger/20 font-display text-[8rem] md:text-[12rem] leading-none select-none pointer-events-none">
+      <div
+        aria-hidden="true"
+        className="hidden lg:block absolute top-8 left-8 text-ledger/20 font-display text-[8rem] md:text-[12rem] leading-none select-none pointer-events-none"
+      >
         03
       </div>
 
       <div className="container-page relative z-10">
-        {/* Title */}
         <h2 className="font-display font-900 display-xl uppercase text-ink mb-6">
-          THE PERSON WHO PROPOSES{" "}
-          <span className="text-vermilion">CAN&rsquo;T</span> APPROVE.
+          SEPARATED INTAKE DB.{" "}
+          <span className="text-vermilion">ZERO</span> HUMAN APPROVERS.
         </h2>
 
-        {/* Subtitle */}
         <p className="font-body text-lg max-w-2xl text-ink mb-16">
-          Maker-checker. Because &ldquo;I&rsquo;ll just approve my own
-          thing&rdquo; is how money goes missing.
+          Invoices are collected and updated automatically in an isolated staging database. Once allowed, FinGuard scores quality, verifies Indian GST, and authorizes payments deterministically — with live status visible to every operator, user, and manager.
         </p>
 
-        {/* Split-screen Demo */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-          {/* LEFT panel — Jamie (Proposer) */}
+          {/* LEFT panel — Separated Intake DB */}
           <div className="relative bg-bone border-2 border-ink rounded-lg p-8 overflow-hidden">
-            {/* Avatar */}
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-12 h-12 rounded-full bg-ink text-bone flex items-center justify-center font-display font-900 text-sm">
-                JD
+            <div className="flex items-center justify-between gap-3 mb-6">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-ink text-bone flex items-center justify-center font-display font-900 text-sm">
+                  DB
+                </div>
+                <div>
+                  <span className="font-mono text-sm font-bold text-ink block">
+                    Separated Intake DB
+                  </span>
+                  <span className="font-mono text-xs text-ink/60">
+                    var/finguard_intake.sqlite3
+                  </span>
+                </div>
               </div>
-              <span className="font-mono text-sm text-ink">
-                Jamie — Proposer
+              <span className="font-mono text-[11px] px-2.5 py-1 rounded border border-ink/30 bg-white">
+                {isAllowed ? "ALLOWED -> CORE" : isUpdated ? "UPDATED (x1)" : "COLLECTED"}
               </span>
             </div>
 
-            {/* Payment details */}
-            <div className="space-y-2 mb-8">
-              <p className="font-body text-ink">Payment to Acme Corp</p>
-              <p className="font-mono text-ink">Amount: $12,450.00</p>
-              <p className="font-mono text-xs text-ink/50">
-                {digestLocked ? (
-                  <>🔒 sha256:d4a1…8bc2 LOCKED</>
-                ) : (
-                  <>Digest: sha256:d4a1…8bc2</>
-                )}
+            <div className="space-y-2 mb-8 font-mono text-xs text-ink">
+              <p className="font-body text-base font-semibold">
+                Shree Ganesh Metals &middot; SGM/2026/0901
+              </p>
+              <p>Amount: INR 29,500.00 (Subtotal 25,000 + CGST 2,250 + SGST 2,250)</p>
+              <p>Supplier GSTIN: 27AABCS1429B1ZU (Maharashtra · Mod-36 OK)</p>
+              <p className="text-ink/70">
+                Pre-screen:{" "}
+                <strong className="text-verify">
+                  {isUpdated ? "Score 98/100 · Tier A Excellent · 0 missing" : "Score 74/100 · missing PO & HSN"}
+                </strong>
               </p>
             </div>
 
-            {/* Button */}
             <button
-              className={`bg-vermilion text-white px-6 py-3 font-display uppercase text-sm rounded transition-transform ${
-                phase === "click-jamie"
-                  ? "scale-95"
-                  : ""
-              } ${
-                phase === "shake-jamie" ? "button-deny" : ""
+              className={`px-6 py-3 font-display uppercase text-sm rounded transition-all duration-300 ${
+                isAllowed
+                  ? "bg-verify text-ink"
+                  : "bg-ink text-bone"
               }`}
               aria-disabled
               tabIndex={-1}
             >
-              Approve My Own Payment
+              {isAllowed ? "✓ Allowed into Core Verification" : "Allow & Verify Invoice"}
             </button>
-
-            {/* Denied stamp */}
-            {showDeniedStamp && (
-              <div
-                className={`mt-6 flex justify-start pointer-events-none lg:mt-0 lg:absolute lg:right-6 lg:bottom-6 ${
-                  !prefersReducedMotion && phase === "stamp-denied"
-                    ? "stamp-slam"
-                    : ""
-                }`}
-              >
-                <div className="border-4 border-vermilion text-vermilion font-display font-900 uppercase text-xl md:text-2xl px-6 py-3 -rotate-6 bg-bone/90 rounded text-center leading-tight">
-                  INDEPENDENT
-                  <br />
-                  APPROVAL REQUIRED
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* RIGHT panel — Morgan (Approver) */}
+          {/* RIGHT panel — Deterministic Automated Authorization Engine */}
           <div className="relative bg-bone border-2 border-ink rounded-lg p-8 overflow-hidden">
-            {/* Avatar */}
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-12 h-12 rounded-full bg-ink text-bone flex items-center justify-center font-display font-900 text-sm">
-                MC
+            <div className="flex items-center justify-between gap-3 mb-6">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-verify text-ink flex items-center justify-center font-display font-900 text-sm">
+                  AUTO
+                </div>
+                <div>
+                  <span className="font-mono text-sm font-bold text-ink block">
+                    Automated Policy Engine
+                  </span>
+                  <span className="font-mono text-xs text-ink/60">
+                    No human approver required
+                  </span>
+                </div>
               </div>
-              <span className="font-mono text-sm text-ink">
-                Morgan — Approver
+              <span className="font-mono text-[11px] px-2.5 py-1 rounded border border-verify bg-verify/15 text-ink">
+                VISIBLE TO ALL ROLES
               </span>
             </div>
 
-            {/* Payment details */}
-            <div className="space-y-2 mb-8">
-              <p className="font-body text-ink">Payment to Acme Corp</p>
-              <p className="font-mono text-ink">Amount: $12,450.00</p>
-              <p className="font-mono text-xs text-ink/50">
+            <div className="space-y-2 mb-8 font-mono text-xs text-ink">
+              <p className={qualityChecked ? "text-ink" : "text-ink/40"}>
+                {qualityChecked ? "✓" : "…"} Quality Score: 98/100 (Tier A · Auto-Ready)
+              </p>
+              <p className={qualityChecked ? "text-ink" : "text-ink/40"}>
+                {qualityChecked ? "✓" : "…"} GST Check: GSTIN Mod-36 + 18% Slab + CGST/SGST Verified
+              </p>
+              <p className={showAutoApproved ? "text-ink" : "text-ink/40"}>
+                {showAutoApproved ? "✓" : "…"} Spend Cap &amp; Duplicate Check: Passed, Budget Reserved
+              </p>
+              <p className="text-ink/60">
                 {digestLocked ? (
-                  <>🔒 sha256:d4a1…8bc2 LOCKED</>
+                  <>🔒 sha256:d4a1…8bc2 LOCKED &amp; EXECUTED</>
                 ) : (
                   <>Digest: sha256:d4a1…8bc2</>
                 )}
               </p>
             </div>
 
-            {/* Button */}
-            <button
-              className={`px-6 py-3 font-display uppercase text-sm rounded transition-all duration-300 ${
-                morganActive
-                  ? "bg-verify text-ink opacity-100"
-                  : "bg-ink text-bone opacity-40"
-              } ${morganClicked && !showApprovedStamp ? "scale-95" : ""}`}
-              aria-disabled
-              tabIndex={-1}
-            >
-              Approve Payment
-            </button>
-
-            {/* Approved stamp */}
-            {showApprovedStamp && (
+            {showAutoApproved && (
               <div
-                className={`mt-6 flex justify-start pointer-events-none lg:mt-0 lg:absolute lg:right-6 lg:bottom-6 ${
-                  !prefersReducedMotion && phase === "stamp-approved"
+                className={`mt-4 flex justify-start pointer-events-none lg:mt-0 lg:absolute lg:right-6 lg:bottom-6 ${
+                  !prefersReducedMotion && phase === "auto-approved"
                     ? "stamp-slam"
                     : ""
                 }`}
               >
-                <div className="border-4 border-verify text-verify font-display font-900 uppercase text-3xl md:text-4xl px-8 py-4 -rotate-6 bg-bone/90 rounded">
-                  APPROVED
+                <div className="border-4 border-verify text-verify font-display font-900 uppercase text-2xl md:text-3xl px-6 py-3 -rotate-6 bg-bone/90 rounded text-center leading-tight">
+                  AUTO-APPROVED
+                  <br />
+                  <span className="text-sm font-mono">0 HUMAN APPROVERS</span>
                 </div>
               </div>
             )}

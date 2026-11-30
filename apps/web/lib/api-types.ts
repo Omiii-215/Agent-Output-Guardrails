@@ -123,58 +123,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/approval-requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Requests */
-        get: operations["list_requests_v1_approval_requests_get"];
-        put?: never;
-        /** Create Request */
-        post: operations["create_request_v1_approval_requests_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/approval-requests/{request_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Request */
-        get: operations["get_request_v1_approval_requests__request_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/approval-requests/{request_id}/decisions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Decide */
-        post: operations["decide_v1_approval_requests__request_id__decisions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/audit-exports": {
         parameters: {
             query?: never;
@@ -431,6 +379,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/intake/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Collect Invoice */
+        post: operations["collect_invoice_v1_intake_collect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intake/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Collected Invoices */
+        get: operations["list_collected_invoices_v1_intake_invoices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intake/invoices/allow-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allow Collected Batch */
+        post: operations["allow_collected_batch_v1_intake_invoices_allow_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intake/invoices/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Collected Invoice */
+        get: operations["get_collected_invoice_v1_intake_invoices__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intake/invoices/{record_id}/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allow Collected Invoice */
+        post: operations["allow_collected_invoice_v1_intake_invoices__record_id__allow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intake/invoices/{record_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Collected Invoice */
+        post: operations["reject_collected_invoice_v1_intake_invoices__record_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intake/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Intake Overview */
+        get: operations["intake_overview_v1_intake_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intake/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sources */
+        get: operations["list_sources_v1_intake_sources_get"];
+        put?: never;
+        /** Create Source */
+        post: operations["create_source_v1_intake_sources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intake/sources/{source_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Source */
+        post: operations["sync_source_v1_intake_sources__source_id__sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invoices": {
         parameters: {
             query?: never;
@@ -442,6 +544,66 @@ export interface paths {
         put?: never;
         /** Create Invoice */
         post: operations["create_invoice_v1_invoices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/assess-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assess Invoice Preview
+         * @description Run live quality scoring and GST/taxation verification on a draft invoice payload.
+         */
+        post: operations["assess_invoice_preview_v1_invoices_assess_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/quality-segregation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quality Segregation Report
+         * @description Quality & specificity segregation summary with missing-field analytics and GST status.
+         */
+        get: operations["quality_segregation_report_v1_invoices_quality_segregation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invoice Statuses
+         * @description Universal invoice status board visible to operators, users, managers, admins and auditors.
+         */
+        get: operations["list_invoice_statuses_v1_invoices_status_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1047,12 +1209,41 @@ export interface components {
             /** State */
             state: string;
         };
+        /** AllowBatchIn */
+        AllowBatchIn: {
+            /** Note */
+            note?: string | null;
+            /** Record Ids */
+            record_ids: string[];
+        };
+        /** AllowIn */
+        AllowIn: {
+            /** Note */
+            note?: string | null;
+        };
         /** AmountIn */
         AmountIn: {
             /** Amount Minor */
             amount_minor: string;
             /** Currency */
             currency: string;
+        };
+        /** AssessPreviewIn */
+        AssessPreviewIn: {
+            /**
+             * Beneficiary Verified
+             * @default true
+             */
+            beneficiary_verified: boolean;
+            /** @default {} */
+            fields: components["schemas"]["InvoiceFields"];
+            /**
+             * Has Document
+             * @default false
+             */
+            has_document: boolean;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][];
         };
         /** AssignIn */
         AssignIn: {
@@ -1100,6 +1291,11 @@ export interface components {
             account_holder: string;
             /** Account Number */
             account_number: string;
+            /**
+             * Auto Verify
+             * @default true
+             */
+            auto_verify: boolean;
             /** Ifsc */
             ifsc: string;
         };
@@ -1150,6 +1346,52 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** CollectInvoiceIn */
+        CollectInvoiceIn: {
+            /** Buyer Gstin */
+            buyer_gstin?: string | null;
+            /** Cgst */
+            cgst?: string | null;
+            /**
+             * Currency
+             * @default INR
+             */
+            currency: string;
+            /** Due Date */
+            due_date?: string | null;
+            /** External Id */
+            external_id: string;
+            /** Igst */
+            igst?: string | null;
+            /** Invoice Date */
+            invoice_date?: string | null;
+            /** Invoice Number */
+            invoice_number?: string | null;
+            /** Lines */
+            lines?: components["schemas"]["IntakeLineIn"][];
+            /** Place Of Supply */
+            place_of_supply?: string | null;
+            /** Po Number */
+            po_number?: string | null;
+            /** Sgst */
+            sgst?: string | null;
+            /** Source Id */
+            source_id?: string | null;
+            /** Subtotal */
+            subtotal?: string | null;
+            /** Tax */
+            tax?: string | null;
+            /** Total */
+            total?: string | null;
+            /** Vendor Account Number */
+            vendor_account_number?: string | null;
+            /** Vendor Gstin */
+            vendor_gstin?: string | null;
+            /** Vendor Ifsc */
+            vendor_ifsc?: string | null;
+            /** Vendor Name */
+            vendor_name: string;
+        };
         /** CommentIn */
         CommentIn: {
             /** Body */
@@ -1184,6 +1426,13 @@ export interface components {
             reason: string;
             /** Verify */
             verify?: string[];
+        };
+        /** DecisionIn */
+        DecisionIn: {
+            /** Expected Version */
+            expected_version: number;
+            /** Reason */
+            reason: string;
         };
         /** DocumentOut */
         DocumentOut: {
@@ -1267,16 +1516,30 @@ export interface components {
             /** Side */
             side: string;
         };
+        /** IntakeLineIn */
+        IntakeLineIn: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Hsn Sac */
+            hsn_sac?: string | null;
+            /** Quantity */
+            quantity: string;
+            /**
+             * Tax Rate
+             * @default 0
+             */
+            tax_rate: string;
+            /** Unit Price */
+            unit_price: string;
+        };
         /**
          * IntentIn
-         * @description Only references. Amount, payee and mode always come from the frozen proposal.
+         * @description Only references; amount, payee, and mode come from the frozen auto-authorized proposal.
          */
         IntentIn: {
-            /**
-             * Approval Request Id
-             * Format: uuid
-             */
-            approval_request_id: string;
             /**
              * Proposal Id
              * Format: uuid
@@ -1285,18 +1548,30 @@ export interface components {
         };
         /** InvoiceFields */
         InvoiceFields: {
+            /** Buyer Gstin */
+            buyer_gstin?: string | null;
+            /** Cgst */
+            cgst?: string | null;
             /** Currency */
             currency?: string | null;
             /** Due Date */
             due_date?: string | null;
+            /** Igst */
+            igst?: string | null;
             /** Invoice Date */
             invoice_date?: string | null;
             /** Invoice Number */
             invoice_number?: string | null;
+            /** Place Of Supply */
+            place_of_supply?: string | null;
             /** Po Number */
             po_number?: string | null;
+            /** Sgst */
+            sgst?: string | null;
             /** Subtotal */
             subtotal?: string | null;
+            /** Supplier Gstin */
+            supplier_gstin?: string | null;
             /** Tax */
             tax?: string | null;
             /** Total */
@@ -1304,6 +1579,11 @@ export interface components {
         };
         /** InvoiceIn */
         InvoiceIn: {
+            /**
+             * Auto Evaluate
+             * @default false
+             */
+            auto_evaluate: boolean;
             /** Document Version Id */
             document_version_id?: string | null;
             /**
@@ -1362,6 +1642,8 @@ export interface components {
              * @default
              */
             description: string;
+            /** Hsn Sac */
+            hsn_sac?: string | null;
             /** Quantity */
             quantity: string;
             /**
@@ -1543,13 +1825,10 @@ export interface components {
             /** Reason */
             reason: string;
         };
-        /** RequestIn */
-        RequestIn: {
-            /**
-             * Proposal Id
-             * Format: uuid
-             */
-            proposal_id: string;
+        /** RejectIn */
+        RejectIn: {
+            /** Reason */
+            reason: string;
         };
         /** ResolutionIn */
         ResolutionIn: {
@@ -1580,6 +1859,22 @@ export interface components {
             inputs: {
                 [key: string]: unknown;
             };
+        };
+        /** SourceCreateIn */
+        SourceCreateIn: {
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /**
+             * Poll Interval Seconds
+             * @default 30
+             */
+            poll_interval_seconds: number;
+            /** Source Type */
+            source_type: string;
         };
         /** UploadCreate */
         UploadCreate: {
@@ -1620,22 +1915,6 @@ export interface components {
             decision: string;
             /** Note */
             note: string;
-        };
-        /** DecisionIn */
-        apps__api__routes__approvals__DecisionIn: {
-            /** Decision */
-            decision: string;
-            /** Expected Revision */
-            expected_revision: number;
-            /** Reason */
-            reason: string;
-        };
-        /** DecisionIn */
-        apps__api__routes__reconciliation__DecisionIn: {
-            /** Expected Version */
-            expected_version: number;
-            /** Reason */
-            reason: string;
         };
     };
     responses: never;
@@ -1866,153 +2145,6 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_requests_v1_approval_requests_get: {
-        parameters: {
-            query?: {
-                state?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-                "x-dev-user"?: string | null;
-                "x-organization-id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_request_v1_approval_requests_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "idempotency-key"?: string | null;
-                authorization?: string | null;
-                "x-dev-user"?: string | null;
-                "x-organization-id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RequestIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_request_v1_approval_requests__request_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-                "x-dev-user"?: string | null;
-                "x-organization-id"?: string | null;
-            };
-            path: {
-                request_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    decide_v1_approval_requests__request_id__decisions_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-                "x-dev-user"?: string | null;
-                "x-organization-id"?: string | null;
-            };
-            path: {
-                request_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["apps__api__routes__approvals__DecisionIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2624,6 +2756,369 @@ export interface operations {
             };
         };
     };
+    collect_invoice_v1_intake_collect_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectInvoiceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_collected_invoices_v1_intake_invoices_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                quality_tier?: string | null;
+                gst_status?: string | null;
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    allow_collected_batch_v1_intake_invoices_allow_batch_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllowBatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_collected_invoice_v1_intake_invoices__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    allow_collected_invoice_v1_intake_invoices__record_id__allow_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AllowIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_collected_invoice_v1_intake_invoices__record_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    intake_overview_v1_intake_overview_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sources_v1_intake_sources_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_source_v1_intake_sources_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_source_v1_intake_sources__source_id__sync_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_invoice_v1_invoices_post: {
         parameters: {
             query?: never;
@@ -2644,6 +3139,117 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assess_invoice_preview_v1_invoices_assess_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssessPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quality_segregation_report_v1_invoices_quality_segregation_get: {
+        parameters: {
+            query?: {
+                include_intake?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_invoice_statuses_v1_invoices_status_get: {
+        parameters: {
+            query?: {
+                stage?: string | null;
+                quality_tier?: string | null;
+                gst_status?: string | null;
+                search?: string | null;
+                include_intake?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+                "x-dev-user"?: string | null;
+                "x-organization-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3528,7 +4134,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["apps__api__routes__reconciliation__DecisionIn"];
+                "application/json": components["schemas"]["DecisionIn"];
             };
         };
         responses: {
@@ -3567,7 +4173,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["apps__api__routes__reconciliation__DecisionIn"];
+                "application/json": components["schemas"]["DecisionIn"];
             };
         };
         responses: {

@@ -8,13 +8,15 @@ from backend.actions.models import ActionIntent, SpendBucket
 from backend.adapters.payments.simulator import SimulatedTransfer, encode_event, sign
 from backend.worker import run_once
 from tests.support import (
-    approved_proposal,
+    auto_approved_proposal,
     case_detail,
     create_intent,
     evaluate,
     intent_state,
     make_invoice,
     pg_only,
+    proposal_body,
+    reviewed_case,
     run_jobs,
 )
 
@@ -32,10 +34,11 @@ def settle(world, intent, state="SETTLED"):
     return resp.json()
 
 
-def test_approved_payment_executes_settles_and_links_outcome(world, runtime, db):
-    detail, proposal, request = approved_proposal(world, runtime)
-    intent = create_intent(world, proposal, request)
+def test_auto_authorized_payment_executes_settles_and_links_outcome(world, runtime, db):
+    detail, proposal = auto_approved_proposal(world, runtime)
+    intent = create_intent(world, proposal)
     assert intent["simulated"] is True and intent["execution"]["state"] == "CREATED"
+    assert intent["authorization"]["mode"] == "AUTOMATED_POLICY"
     run_once(runtime)
     state = intent_state(world, intent)
     assert state["execution"]["state"] == "ACCEPTED", state
@@ -50,6 +53,7 @@ def test_approved_payment_executes_settles_and_links_outcome(world, runtime, db)
         e["action"]
         for e in world.acme_as("auditor").get(f"/v1/cases/{detail['case']['id']}/history").json()
     ]
+    assert "proposal.auto_approved" in history
     assert "invoice.payment_recorded" in history and "intent.settled" in history
 
     # The same invoice submitted again is now a paid duplicate.
@@ -57,32 +61,28 @@ def test_approved_payment_executes_settles_and_links_outcome(world, runtime, db)
     assert evaluate(world, runtime, again["case_id"])["evaluation"]["outcome"] == "BLOCK"
 
 
-def test_intent_accepts_no_financial_fields_and_needs_approval(world, runtime):
-    from tests.support import propose, request_approval, reviewed_case
-
+def test_intent_accepts_no_financial_fields_and_requires_auto_authorization(world, runtime):
     detail = reviewed_case(world, runtime)
-    proposal = propose(world, runtime, detail)
-    request = request_approval(world, proposal)
+    # Create proposal without running preflight yet -> still PREFLIGHT_PENDING
+    raw_prop = (
+        world.acme_as("operator").post("/v1/action-proposals", json=proposal_body(detail)).json()
+    )
     resp = world.acme_as("operator").post(
         "/v1/action-intents",
-        json={
-            "proposal_id": proposal["id"],
-            "approval_request_id": request["id"],
-            "amount_minor": "1",
-        },
+        json={"proposal_id": raw_prop["id"], "amount_minor": "1"},
     )
     assert resp.status_code == 422
     early = world.acme_as("operator").post(
         "/v1/action-intents",
-        json={"proposal_id": proposal["id"], "approval_request_id": request["id"]},
+        json={"proposal_id": raw_prop["id"]},
     )
-    assert early.status_code == 409 and early.json()["error"]["code"] == "NOT_APPROVED"
+    assert early.status_code == 409 and early.json()["error"]["code"] == "NOT_AUTHORIZED"
 
 
 def test_repeated_intent_creation_is_one_logical_operation(world, runtime, db):
-    _, proposal, request = approved_proposal(world, runtime)
-    first = create_intent(world, proposal, request)
-    second = create_intent(world, proposal, request)
+    _, proposal = auto_approved_proposal(world, runtime)
+    first = create_intent(world, proposal)
+    second = create_intent(world, proposal)
     assert first["id"] == second["id"]
     run_once(runtime)
     run_once(runtime)
@@ -90,9 +90,9 @@ def test_repeated_intent_creation_is_one_logical_operation(world, runtime, db):
 
 
 def test_lost_response_holds_reservation_and_never_resubmits(world, runtime, db):
-    _, proposal, request = approved_proposal(world, runtime)
+    _, proposal = auto_approved_proposal(world, runtime)
     runtime.payments.plan = ["TIMEOUT_AFTER"]
-    intent = create_intent(world, proposal, request)
+    intent = create_intent(world, proposal)
     run_jobs(runtime, execution.RESERVE_JOB, execution.EXECUTE_JOB)
     state = intent_state(world, intent)
     assert state["execution"]["state"] == "UNKNOWN"
@@ -105,9 +105,9 @@ def test_lost_response_holds_reservation_and_never_resubmits(world, runtime, db)
 
 
 def test_timeout_before_acceptance_is_confirmed_failed_and_released(world, runtime, db):
-    detail, proposal, request = approved_proposal(world, runtime)
+    detail, proposal = auto_approved_proposal(world, runtime)
     runtime.payments.plan = ["TIMEOUT_BEFORE"]
-    intent = create_intent(world, proposal, request)
+    intent = create_intent(world, proposal)
     run_once(runtime)
     state = intent_state(world, intent)
     assert state["execution"]["state"] == "FAILED"
@@ -117,9 +117,9 @@ def test_timeout_before_acceptance_is_confirmed_failed_and_released(world, runti
 
 
 def test_provider_rejection_releases_spend(world, runtime, db):
-    _, proposal, request = approved_proposal(world, runtime)
+    _, proposal = auto_approved_proposal(world, runtime)
     runtime.payments.plan = ["REJECT"]
-    intent = create_intent(world, proposal, request)
+    intent = create_intent(world, proposal)
     run_once(runtime)
     state = intent_state(world, intent)
     assert state["execution"]["state"] == "FAILED"
@@ -129,8 +129,8 @@ def test_provider_rejection_releases_spend(world, runtime, db):
 
 
 def test_crash_after_claim_goes_to_unknown_not_resubmission(world, runtime, db):
-    _, proposal, request = approved_proposal(world, runtime)
-    intent = create_intent(world, proposal, request)
+    _, proposal = auto_approved_proposal(world, runtime)
+    intent = create_intent(world, proposal)
     run_jobs(runtime, execution.RESERVE_JOB)
     with db.tenant(world.acme) as tx:  # simulate: claimed, then the worker died
         execution.claim(tx, uuid.UUID(intent["id"]))
@@ -142,8 +142,8 @@ def test_crash_after_claim_goes_to_unknown_not_resubmission(world, runtime, db):
 
 
 def test_webhook_signature_duplicates_and_ordering(world, runtime):
-    _, proposal, request = approved_proposal(world, runtime)
-    intent = create_intent(world, proposal, request)
+    _, proposal = auto_approved_proposal(world, runtime)
+    intent = create_intent(world, proposal)
     run_once(runtime)
     client = world.api.client
     event = runtime.payments.advance(world.acme, intent["provider"]["idempotency_key"], "SETTLED")
@@ -174,10 +174,10 @@ def test_webhook_signature_duplicates_and_ordering(world, runtime):
 
 
 def test_emergency_stop_prevents_new_claims(world, runtime):
-    _, proposal, request = approved_proposal(world, runtime)
-    intent = create_intent(world, proposal, request)
+    _, proposal = auto_approved_proposal(world, runtime)
+    intent = create_intent(world, proposal)
     run_jobs(runtime, execution.RESERVE_JOB)
-    world.acme_as("approver").post(
+    world.acme_as("manager").post(
         "/v1/actions/emergency-stop", json={"halted": True, "reason": "Fraud alert"}
     )
     run_once(runtime)
@@ -188,8 +188,8 @@ def test_emergency_stop_prevents_new_claims(world, runtime):
 
 
 def test_payee_change_before_submission_invalidates_intent(world, runtime):
-    detail, proposal, request = approved_proposal(world, runtime)
-    intent = create_intent(world, proposal, request)
+    detail, proposal = auto_approved_proposal(world, runtime)
+    intent = create_intent(world, proposal)
     run_jobs(runtime, execution.RESERVE_JOB)
     world.acme_as("operator").post(
         f"/v1/vendors/{detail['vendor']['id']}/beneficiaries",
@@ -205,31 +205,13 @@ def test_payee_change_before_submission_invalidates_intent(world, runtime):
     assert state["reservation"][0]["state"] == "RELEASED"
 
 
-def test_revoked_approver_blocks_intent(world, runtime):
-    _, proposal, request = approved_proposal(world, runtime)
-    admin = world.acme_as("admin")
-    member = next(
-        m for m in admin.get("/v1/members").json() if m["identity_subject"] == "approver@acme.test"
-    )
-    admin.patch(f"/v1/members/{member['id']}", json={"status": "REVOKED", "reason": "Left"})
-    resp = world.acme_as("operator").post(
-        "/v1/action-intents",
-        json={"proposal_id": proposal["id"], "approval_request_id": request["id"]},
-    )
-    assert resp.status_code == 409 and resp.json()["error"]["code"] == "APPROVER_REVOKED"
-
-
 def test_intents_are_tenant_isolated(world, runtime):
-    _, proposal, request = approved_proposal(world, runtime)
-    intent = create_intent(world, proposal, request)
+    _, proposal = auto_approved_proposal(world, runtime)
+    intent = create_intent(world, proposal)
     globex = world.globex_as("operator")
     assert globex.get(f"/v1/action-intents/{intent['id']}").status_code == 404
     assert (
-        globex.post(
-            "/v1/action-intents",
-            json={"proposal_id": proposal["id"], "approval_request_id": request["id"]},
-        ).status_code
-        == 404
+        globex.post("/v1/action-intents", json={"proposal_id": proposal["id"]}).status_code == 404
     )
 
 
@@ -237,7 +219,6 @@ def test_intents_are_tenant_isolated(world, runtime):
 def test_concurrent_reservations_cannot_overspend(world, runtime, db):
     from backend.actions.templates import PAYMENT_PREFLIGHT
 
-    # Daily limit fits one 5,900.00 payment but not two.
     doc = {
         **PAYMENT_PREFLIGHT,
         "spend_limits": [{"currency": "INR", "window": "DAY", "limit_minor": 900_000}],
@@ -250,10 +231,10 @@ def test_concurrent_reservations_cannot_overspend(world, runtime, db):
     run_once(runtime)
 
     approved = [
-        approved_proposal(world, runtime, vendor_name=name)[1:]
+        auto_approved_proposal(world, runtime, vendor_name=name)[1]
         for name in ("Alpha Steel", "Beta Steel")
     ]
-    intents = [uuid.UUID(create_intent(world, p, r)["id"]) for p, r in approved]
+    intents = [uuid.UUID(create_intent(world, p)["id"]) for p in approved]
 
     barrier = threading.Barrier(2)
 

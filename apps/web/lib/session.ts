@@ -7,19 +7,16 @@ export type DevSession = { subject: string; organizationId: string | null };
 const KEY = "finguard.dev-session";
 
 export const PERSONAS = [
-  { subject: "operator@acme.test", label: "Accounts-payable operator" },
-  { subject: "approver@acme.test", label: "Finance approver" },
-  { subject: "approver2@acme.test", label: "Finance approver (₹50,000 limit)" },
-  { subject: "auditor@acme.test", label: "Auditor (read-only)" },
-  { subject: "author@acme.test", label: "Policy author" },
-  { subject: "publisher@acme.test", label: "Policy publisher" },
-  { subject: "admin@acme.test", label: "Organization administrator" },
+  { subject: "operator@acme.test", label: "Finance operator (Acme)" },
+  { subject: "manager@acme.test", label: "Finance manager (Acme)" },
+  { subject: "user@acme.test", label: "Standard user (Acme — live status view)" },
+  { subject: "auditor@acme.test", label: "Auditor (Acme — read-only & export)" },
+  { subject: "author@acme.test", label: "Policy author (Acme)" },
+  { subject: "publisher@acme.test", label: "Policy publisher (Acme)" },
+  { subject: "admin@acme.test", label: "Organization administrator (Acme)" },
   { subject: "operator@globex.test", label: "Globex operator (second company)" },
-  { subject: "operator@harbor.test", label: "Harbor Lane operator (Hugging Face dataset, USD)" },
-  { subject: "approver@harbor.test", label: "Harbor Lane approver ($50,000 limit)" },
-  { subject: "approver2@harbor.test", label: "Harbor Lane approver ($2,500 limit)" },
-  { subject: "controller@harbor.test", label: "Harbor Lane controller ($100,000 limit)" },
-  { subject: "auditor@harbor.test", label: "Harbor Lane auditor (read-only)" },
+  { subject: "manager@globex.test", label: "Globex manager (second company)" },
+  { subject: "user@globex.test", label: "Globex user (second company)" },
 ];
 
 export function loadSession(): DevSession | null {

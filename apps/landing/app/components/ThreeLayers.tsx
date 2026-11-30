@@ -6,91 +6,91 @@ import { useInView } from "@/lib/hooks";
 const LAYERS = [
   {
     layerNumber: "LAYER 01",
-    name: "Check What Comes In",
-    tagline: "Before the AI’s output reaches your systems",
+    name: "Separated Intake Database",
+    tagline: "Auto-collect and update incoming invoices before they touch core books",
     icon: "🛡️",
-    badge: "INCOMING FILES",
+    badge: "ISOLATED INTAKE DB",
     color: "border-l-vermilion",
     items: [
       {
-        title: "File Fingerprint and Virus Scan",
+        title: "Automatic Multi-Channel Collection",
         description:
-          "Every document is held apart first. We record its fingerprint and check its type, size and contents before anything reads it.",
+          "Watch folders, vendor portal feeds, and ERP/email webhooks continuously pull invoices into a physically separate intake database.",
       },
       {
-        title: "A Fixed Form for the AI",
+        title: "Content-Hash Update Tracking",
         description:
-          "The AI can’t write whatever it likes. It can only fill in set fields, and each one is checked.",
+          "When a vendor revises an invoice, FinGuard detects the changed SHA-256 hash, increments the update count, and re-runs pre-screening automatically.",
       },
       {
-        title: "Every Value Shows Its Source",
+        title: "Explicit Allowance Gate",
         description:
-          "Each supplier name, tax ID, quantity and total has to point to the exact place it appears in the original document.",
+          "Collected invoices remain isolated until allowed by an operator or manager — or rejected at the gate without ever touching the core ledger.",
       },
       {
-        title: "Hidden Instruction Scanner",
+        title: "Quarantine & Hidden Instruction Scan",
         description:
-          "Looks for white-on-white text, disguised fonts, and lines that try to give the AI orders.",
+          "Every file is fingerprinted, verified, and scanned for white-on-white prompt injection before parsing.",
       },
     ],
   },
   {
     layerNumber: "LAYER 02",
-    name: "Apply the Rules Exactly",
-    tagline: "No AI in the decision",
+    name: "Quality Scoring & GST Verification",
+    tagline: "Segregate by specificity, flag what’s missing, and prove every tax line",
     icon: "⚙️",
-    badge: "ERRORS STOP PAYMENTS",
+    badge: "0–100 SCORE & GST",
     color: "border-l-ink",
     items: [
       {
-        title: "Exact Sums",
+        title: "0–100 Quality Score & Tier Segregation",
         description:
-          "No rounding surprises. Line items, tax, currency conversions and balances are worked out exactly, to the cent.",
+          "Scores every invoice across 5 weighted dimensions and segregates into Tier A (Excellent), Tier B (Good), Tier C (Fair), and Tier D (Poor).",
       },
       {
-        title: "Locked Before Checking",
+        title: "Itemized Missing-Context Diagnostics",
         description:
-          "Before the rules run, the invoice is locked with a fingerprint. If anything changes after that, the check stops.",
+          "Lists every missing PO, due date, HSN/SAC code, vague line description, or tax split with severity and exact points lost.",
       },
       {
-        title: "An Error Is Never a Yes",
+        title: "Indian GSTIN & Tax Compliance Engine",
         description:
-          "If a rule crashes, runs too long or runs out of memory, the payment is held. A failure never counts as approval.",
+          "Validates 15-character GSTIN format, state code, PAN structure, mod-36 checksum, official GST slabs (0–28%), and subtotal + tax = total arithmetic.",
       },
       {
-        title: "Clear Exceptions",
+        title: "Intra-State vs Inter-State Tax Split",
         description:
-          "Bank and ledger records are matched one to one. A fee, a split payment or a currency difference is flagged for a person to review.",
+          "Enforces CGST + SGST equality on intra-state supplies and IGST on inter-state supplies — catching mistyped or misrouted tax automatically.",
       },
     ],
   },
   {
     layerNumber: "LAYER 03",
-    name: "Approve and Pay Safely",
-    tagline: "Two people involved, and nothing paid twice",
+    name: "Automated Payout & Live Status",
+    tagline: "Zero human approvers, reliable execution, visible to all roles",
     icon: "🏛️",
-    badge: "LOCKED APPROVALS",
+    badge: "FULLY AUTOMATED",
     color: "border-l-verify",
     items: [
       {
-        title: "Maker-Checker",
+        title: "Zero Human Approver Bottlenecks",
         description:
-          "The person or AI that prepares a payment is blocked by the system from approving it.",
+          "Human approver queues are removed. Invoices that pass Quality, GST, Policy, Payee, and Duplicate checks are automatically authorized via SHA-256 payload digests.",
       },
       {
-        title: "Approval Tied to the Details",
+        title: "Universal Invoice Status Visibility",
         description:
-          "The approver signs off on one exact payment. Any quiet change to the amount, payee or bank details cancels the approval.",
+          "Every operator, user, manager, admin, and auditor sees live invoice statuses, quality tiers, and GST verdicts across the entire organization.",
       },
       {
-        title: "Money Set Aside First",
+        title: "Atomic Spend Reservations & Emergency Stop",
         description:
-          "Each payment reserves its money before it’s sent, so two payments at the same moment can’t overspend the budget.",
+          "Each payment locks and reserves budget buckets before submission so concurrent payouts never overspend, with an instant kill-switch for admins and managers.",
       },
       {
         title: "Check, Never Resend",
         description:
-          "If the bank connection drops or the result is unknown, FinGuard asks the bank what happened. It never sends the payment a second time.",
+          "If a bank response times out, FinGuard holds the reservation and reconciles status rather than double-paying.",
       },
     ],
   },

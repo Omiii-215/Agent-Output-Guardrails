@@ -56,7 +56,7 @@ def _with(path: str, value: Any) -> dict[str, Any]:
 PAYMENT_PREFLIGHT: dict[str, Any] = {
     "policy_code": "payment-preflight",
     "module": "payment_gateway",
-    "description": "Controls every proposed payment before approval and again before execution.",
+    "description": "Fully automated deterministic payment authorization and preflight controls.",
     "rules": [
         {
             "code": "action.mode_allowed",
@@ -69,12 +69,11 @@ PAYMENT_PREFLIGHT: dict[str, Any] = {
             for code in _RULES
         ],
     ],
-    "approval": {
-        "required_role": "finance_approver",
-        "count": 1,
-        "tiers": [{"above_minor": 10_000_000, "count": 2}],
-        "maker_can_approve": False,
-        "expiry_minutes": 120,
+    "automation": {
+        "enabled": True,
+        "auto_propose_on_pass": True,
+        "auto_execute_on_preflight_pass": True,
+        "max_auto_amount_minor": 250_000_000,
     },
     "spend_limits": [{"currency": "INR", "window": "DAY", "limit_minor": 250_000_000}],
     "scenarios": [

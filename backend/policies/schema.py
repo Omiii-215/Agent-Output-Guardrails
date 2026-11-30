@@ -29,24 +29,13 @@ class RuleConfig(StrictModel):
     on_unknown: Effect = "INDETERMINATE"
 
 
-class ApprovalTier(StrictModel):
-    above_minor: int = Field(ge=0)
-    count: int = Field(ge=1, le=5)
+class AutomationConfig(StrictModel):
+    """Deterministic automation settings (replaces manual human approver tiers)."""
 
-
-class ApprovalConfig(StrictModel):
-    required_role: Literal["finance_approver"] = "finance_approver"
-    count: int = Field(default=1, ge=1, le=5)
-    tiers: list[ApprovalTier] = Field(default_factory=list)
-    maker_can_approve: bool = False
-    expiry_minutes: int = Field(default=120, ge=5, le=7 * 24 * 60)
-
-    def approvals_required(self, amount_minor: int) -> int:
-        required = self.count
-        for tier in self.tiers:
-            if amount_minor > tier.above_minor:
-                required = max(required, tier.count)
-        return required
+    enabled: bool = True
+    auto_propose_on_pass: bool = True
+    auto_execute_on_preflight_pass: bool = True
+    max_auto_amount_minor: int | None = Field(default=None, ge=0)
 
 
 class SpendLimit(StrictModel):
@@ -77,7 +66,7 @@ class PolicyDocument(StrictModel):
     description: str = ""
     rounding: Literal["HALF_UP", "HALF_EVEN"] = "HALF_UP"
     rules: list[RuleConfig] = Field(min_length=1, max_length=50)
-    approval: ApprovalConfig | None = None
+    automation: AutomationConfig | None = None
     spend_limits: list[SpendLimit] = Field(default_factory=list)
     scenarios: list[Scenario] = Field(default_factory=list, max_length=100)
 

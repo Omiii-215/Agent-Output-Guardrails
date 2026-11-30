@@ -21,7 +21,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.actions.models import ActionAttempt, ActionIntent, ActionProposal
 from backend.adapters.object_store.store import object_key
-from backend.approvals.models import ApprovalDecision, ApprovalRequest
 from backend.cases.models import Case, CaseComment
 from backend.domain.canonical import digest, to_jsonable
 from backend.domain.clock import ensure_aware, utcnow
@@ -129,17 +128,12 @@ def case_bundle(tx: TenantSession, case: Case) -> dict[str, Any]:
         tx, EvidenceItem, EvidenceItem.id.in_([fe.evidence_item_id for fe in finding_evidence])
     )
     proposals = _all(tx, ActionProposal, ActionProposal.case_id == case.id)
-    requests = _all(tx, ApprovalRequest, ApprovalRequest.proposal_id.in_([p.id for p in proposals]))
     intents = _all(tx, ActionIntent, ActionIntent.case_id == case.id)
     invoices = _all(tx, Invoice, Invoice.case_id == case.id)
     doc_ids = {i.document_version_id for i in invoices if i.document_version_id}
     doc_ids |= {e.document_version_id for e in evidence if e.document_version_id}
     related_ids = (
-        [case.id]
-        + [i.id for i in invoices]
-        + [p.id for p in proposals]
-        + [r.id for r in requests]
-        + [i.id for i in intents]
+        [case.id] + [i.id for i in invoices] + [p.id for p in proposals] + [i.id for i in intents]
     )
     return {
         "case": _row(case),
@@ -174,13 +168,6 @@ def case_bundle(tx: TenantSession, case: Case) -> dict[str, Any]:
             for r in _all(tx, FindingResolution, FindingResolution.finding_id.in_(finding_ids))
         ],
         "proposals": [_row(p) for p in proposals],
-        "approval_requests": [_row(r) for r in requests],
-        "approval_decisions": [
-            _row(d)
-            for d in _all(
-                tx, ApprovalDecision, ApprovalDecision.request_id.in_([r.id for r in requests])
-            )
-        ],
         "intents": [_row(i) for i in intents],
         "attempts": [
             _row(a)

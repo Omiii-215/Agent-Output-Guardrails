@@ -7,40 +7,40 @@ export default function HonestySection() {
 
   const GUARANTEES = [
     {
-      title: "Each Company’s Data Stays Separate",
+      title: "Physically Separated Intake Database",
       code: "GUARANTEE 01",
       detail:
-        "Every database query is limited to one company. Asking for another company’s data just returns ‘not found’.",
+        "Auto-collected and updated invoices stay isolated in a separate staging database until explicitly allowed — never polluting core books.",
     },
     {
-      title: "An Error Is Never a Yes",
+      title: "Deterministic Quality & GST Proof",
       code: "GUARANTEE 02",
       detail:
-        "If a check fails, times out or runs out of memory, the payment is held. In finance, a failure must never count as approval.",
+        "Every invoice gets a 0–100 score, Tier A–D segregation, missing-details list, and strict Indian GSTIN checksum + CGST/SGST/IGST verification.",
     },
     {
-      title: "Two People for Every Payment",
+      title: "Fully Automated — Zero Human Approvers",
       code: "GUARANTEE 03",
       detail:
-        "Whoever prepares or proposes a payment can’t approve it. The approver signs off on one exact, locked version of the payment.",
+        "No manual approval queues. Passing invoices auto-authorize via SHA-256 frozen digests, policy spend caps, and fail-closed rule evaluation.",
+    },
+    {
+      title: "Live Invoice Status for Every Role",
+      code: "GUARANTEE 04",
+      detail:
+        "Operators, standard users, managers, admins, and auditors all see real-time invoice lifecycle statuses, quality scores, and GST verdicts.",
     },
     {
       title: "Never Paid Twice",
-      code: "GUARANTEE 04",
-      detail:
-        "Money is set aside before a payment goes out. If the bank doesn’t reply, the payment is marked unknown and checked. It is never resent.",
-    },
-    {
-      title: "A Record No One Can Quietly Change",
       code: "GUARANTEE 05",
       detail:
-        "Every event, value read, comment and approval goes into a log that can only grow. Each entry is linked to the one before, so any edit shows.",
+        "Spend buckets lock and reserve atomically before submission. If the bank times out, FinGuard reconciles status and never resends.",
     },
     {
-      title: "AI Has to Show Its Sources",
+      title: "Tamper-Evident Audit & Tenant Isolation",
       code: "GUARANTEE 06",
       detail:
-        "AI fills in a fixed form, and every amount, supplier name and line item is checked against the document before anyone sees it.",
+        "Every collection, allowance, quality score, GST check, and payout is written to an append-only log strictly isolated per organization.",
     },
   ];
 

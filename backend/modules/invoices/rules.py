@@ -206,3 +206,128 @@ def po_reference(inputs: dict[str, Any], params: PoParams) -> RuleOutput:
         "Invoices above the threshold need a purchase order reference.",
         expected={"required_above_minor": params.required_above_minor},
     )
+
+
+class GstParams(Params):
+    tolerance_minor: int = Field(default=1, ge=0, le=10_000)
+
+
+@rule(
+    "invoice.gst_tax_valid",
+    version=1,
+    module=MODULE,
+    title="GST and taxation verification passes",
+    params=GstParams,
+    severity=Severity.CRITICAL,
+)
+def gst_tax_valid(inputs: dict[str, Any], params: GstParams) -> RuleOutput:
+    from .gst import verify_gst_and_tax
+
+    inv = inputs.get("invoice", {})
+    vendor = inputs.get("vendor", {})
+    currency = inv.get("currency")
+    if not currency:
+        return RuleOutput(RuleResult.UNKNOWN, "CURRENCY_MISSING", "No currency for tax check.")
+
+    def _opt_int(val: Any) -> int | None:
+        return parse_minor(val) if val is not None else None
+
+    report = verify_gst_and_tax(
+        currency=currency,
+        supplier_gstin=inv.get("supplier_gstin") or vendor.get("tax_id"),
+        buyer_gstin=inv.get("buyer_gstin"),
+        place_of_supply=inv.get("place_of_supply"),
+        subtotal_minor=_opt_int(inv.get("subtotal_minor")),
+        tax_minor=_opt_int(inv.get("tax_minor")),
+        total_minor=_opt_int(inv.get("total_minor")),
+        cgst_minor=_opt_int(inv.get("cgst_minor")),
+        sgst_minor=_opt_int(inv.get("sgst_minor")),
+        igst_minor=_opt_int(inv.get("igst_minor")),
+        lines=inv.get("lines") or [],
+        rounding=inputs.get("rounding", "HALF_UP"),
+        tolerance_minor=params.tolerance_minor,
+    )
+    status = report["status"]
+    if status == "FAILED":
+        return RuleOutput(
+            RuleResult.FAIL,
+            "GST_TAX_INVALID",
+            "; ".join(report["issues"]) or "GST / taxation verification failed.",
+            observed={
+                "gst_status": status,
+                "regime": report["regime"],
+                "supplier_gstin": report.get("supplier_gstin"),
+                "issues": report["issues"],
+            },
+        )
+    if status == "INCOMPLETE":
+        return RuleOutput(
+            RuleResult.UNKNOWN,
+            "GST_TAX_INCOMPLETE",
+            "Insufficient tax and line-item data to verify GST / taxation.",
+            observed={"gst_status": status, "regime": report["regime"]},
+        )
+    return RuleOutput(
+        RuleResult.PASS,
+        "GST_TAX_VERIFIED",
+        (
+            f"{report['regime'].replace('_', ' ')} checks passed"
+            + (" (with minor warnings)." if status == "WARNING" else ".")
+        ),
+        observed={
+            "gst_status": status,
+            "regime": report["regime"],
+            "supplier_gstin": report.get("supplier_gstin"),
+            "supply_type": report.get("supply_type"),
+        },
+    )
+
+
+class QualityParams(Params):
+    min_score: int = Field(default=50, ge=0, le=100)
+
+
+@rule(
+    "invoice.quality_threshold",
+    version=1,
+    module=MODULE,
+    title="Invoice quality and specificity score meets minimum threshold",
+    params=QualityParams,
+)
+def quality_threshold(inputs: dict[str, Any], params: QualityParams) -> RuleOutput:
+    quality = inputs.get("quality")
+    if not quality or quality.get("score") is None:
+        return RuleOutput(
+            RuleResult.UNKNOWN,
+            "QUALITY_NOT_SCORED",
+            "Quality score has not been computed for this invoice snapshot.",
+        )
+    score = int(quality["score"])
+    tier = quality.get("tier", "UNKNOWN")
+    if score >= params.min_score:
+        return RuleOutput(
+            RuleResult.PASS,
+            "QUALITY_OK",
+            f"Invoice quality score {score}/100 ({tier}) meets minimum {params.min_score}.",
+            observed={
+                "score": score,
+                "tier": tier,
+                "missing_count": quality.get("missing_count", 0),
+            },
+        )
+    missing_fields = [m["field"] for m in quality.get("missing_details", [])[:5]]
+    return RuleOutput(
+        RuleResult.FAIL,
+        "LOW_INVOICE_QUALITY",
+        (
+            f"Invoice quality score {score}/100 ({tier}) is below required threshold "
+            f"{params.min_score}. Missing: {', '.join(missing_fields) or 'see report'}."
+        ),
+        observed={
+            "score": score,
+            "tier": tier,
+            "missing_count": quality.get("missing_count", 0),
+            "missing_fields": missing_fields,
+        },
+        expected={"min_score": params.min_score},
+    )

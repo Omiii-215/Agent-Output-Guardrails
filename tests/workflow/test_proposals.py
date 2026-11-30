@@ -6,14 +6,16 @@ from tests.support import case_detail, proposal_body, propose, reviewed_case
 def test_proposal_is_frozen_with_server_digest_and_preflighted(world, runtime):
     detail = reviewed_case(world, runtime)
     proposal = propose(world, runtime, detail)
-    assert proposal["state"] == "READY_FOR_APPROVAL", proposal["preflight"]
+    assert proposal["state"] == "AUTO_APPROVED", proposal["preflight"]
     assert proposal["simulated"] is True
     assert proposal["digest"] == digest(proposal["payload"])
     assert proposal["payload"]["amount_minor"] == "590000"
     assert "account_number" not in str(proposal["payload"])
     assert proposal["preflight"]["outcome"] == "PASS"
+    assert proposal["auto_authorized_at"] is not None
     case = case_detail(world, detail["case"]["id"])
     assert case["proposals"][0]["id"] == proposal["id"]
+    assert case["case"]["status"] == "READY_FOR_ACTION"
 
 
 def test_client_cannot_supply_a_digest(world, runtime):
@@ -43,7 +45,8 @@ def test_amount_payee_and_mode_are_validated(world, runtime):
 
 def test_only_one_active_proposal_per_case(world, runtime):
     detail = reviewed_case(world, runtime)
-    propose(world, runtime, detail)
+    first = world.acme_as("operator").post("/v1/action-proposals", json=proposal_body(detail))
+    assert first.status_code == 201
     again = world.acme_as("operator").post("/v1/action-proposals", json=proposal_body(detail))
     assert again.status_code == 409
     assert again.json()["error"]["code"] == "PROPOSAL_EXISTS"
@@ -95,7 +98,7 @@ def test_emergency_stop_blocks_preflight(world, runtime):
     assert reasons == {"EMERGENCY_STOP"}
 
 
-def test_agent_service_account_can_propose_but_not_approve(world, runtime):
+def test_agent_service_account_can_propose_with_automated_preflight(world, runtime):
     detail = reviewed_case(world, runtime)
     token = (
         world.acme_as("admin")

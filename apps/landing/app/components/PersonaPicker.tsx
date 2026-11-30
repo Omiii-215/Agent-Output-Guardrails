@@ -4,7 +4,7 @@ import { PERSONAS, DASHBOARD_URL } from "@/lib/constants";
 import { useInView } from "@/lib/hooks";
 import CtaButton from "./CtaButton";
 
-const TILTS = [-2, 1, -1.5, 2, -1];
+const TILTS = [-2, 1, -1.5, 2, -1, 1.5];
 
 export default function PersonaPicker() {
   const [ref, inView] = useInView(0.15);
@@ -28,15 +28,15 @@ export default function PersonaPicker() {
             inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"
           }`}
         >
-          Five roles. Five views. One shared record.
+          Six roles. Zero human approvers. Live invoice status for every operator, user &amp; manager.
         </p>
 
         {/* Ticket Cards */}
-        <div className="flex gap-4 md:gap-6 overflow-x-auto snap-x snap-mandatory pb-4 md:pb-0 md:overflow-visible md:grid md:grid-cols-5 scrollbar-hide">
+        <div className="flex gap-4 md:gap-6 overflow-x-auto snap-x snap-mandatory pb-4 md:pb-0 md:overflow-visible md:grid md:grid-cols-2 lg:grid-cols-3 scrollbar-hide">
           {PERSONAS.map((persona, i) => (
             <div
               key={persona.id}
-              className={`ticket-card bg-bone text-ink p-6 min-w-[220px] snap-center flex flex-col justify-between
+              className={`ticket-card bg-bone text-ink p-6 min-w-[240px] md:min-w-0 snap-center flex flex-col justify-between
                 transition-transform duration-300 hover:rotate-0 hover:scale-105 hover:shadow-2xl hover:z-10
                 ${inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-12"}
               `}

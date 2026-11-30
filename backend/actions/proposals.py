@@ -37,6 +37,7 @@ from backend.telemetry import audit
 PAYLOAD_SCHEMA = "payment-proposal-v1"
 POLICY_CODE = "payment-preflight"
 PREFLIGHT_JOB = "actions.preflight"
+AUTO_EXECUTE_JOB = "actions.auto_execute"
 FIRST_RELEASE_MODES = frozenset({"SIMULATED"})
 
 
@@ -79,7 +80,8 @@ def set_state(
 
 
 def create_proposal(tx: TenantSession, actor: Actor, req: ProposalRequest) -> ActionProposal:
-    actor.require(Capability.PROPOSAL_CREATE)
+    if actor.actor_type != "system":
+        actor.require(Capability.PROPOSAL_CREATE)
     if req.action_type != "PAYMENT":
         raise InvalidInput("Only PAYMENT actions are supported", code="ACTION_TYPE")
     if req.mode not in FIRST_RELEASE_MODES:
@@ -248,7 +250,9 @@ def run_preflight(tx: TenantSession, proposal_id: uuid.UUID, created_by: str) ->
     proposal = tx.get(ActionProposal, proposal_id, for_update=True)
     if proposal.state != ProposalState.PREFLIGHT_PENDING:
         return
-    case = tx.get(Case, proposal.case_id)
+    case = cases.get_for_update(tx, proposal.case_id)
+    policy_ver = policies.active_policy(tx, POLICY_CODE)
+    policy_doc = policies.document_of(policy_ver)
     inputs, revisions = build_preflight_inputs(tx, proposal)
     evaluation = policies.record_evaluation(
         tx,
@@ -256,14 +260,79 @@ def run_preflight(tx: TenantSession, proposal_id: uuid.UUID, created_by: str) ->
         kind="ACTION",
         inputs=inputs,
         source_revision_map=revisions,
-        policy=policies.active_policy(tx, POLICY_CODE),
+        policy=policy_ver,
         created_by=created_by,
         proposal_id=proposal.id,
     )
-    next_state = {
-        "PASS": ProposalState.READY_FOR_APPROVAL,
-        "REVIEW": ProposalState.NEEDS_REVIEW,
-    }.get(evaluation.outcome, ProposalState.BLOCKED)
+    if evaluation.outcome == "PASS":
+        auto_cfg = policy_doc.automation
+        if auto_cfg is not None and not auto_cfg.enabled:
+            set_state(
+                tx,
+                proposal,
+                ProposalState.BLOCKED,
+                reason="Automated payment authorization is disabled by policy",
+            )
+            return
+        if (
+            auto_cfg is not None
+            and auto_cfg.max_auto_amount_minor is not None
+            and proposal.amount_minor > auto_cfg.max_auto_amount_minor
+        ):
+            set_state(
+                tx,
+                proposal,
+                ProposalState.BLOCKED,
+                reason=(
+                    f"Amount exceeds automated authorization cap "
+                    f"({auto_cfg.max_auto_amount_minor} minor)"
+                ),
+            )
+            return
+        proposal.preflight_evaluation_id = evaluation.id
+        proposal.auto_authorized_at = utcnow()
+        set_state(
+            tx,
+            proposal,
+            ProposalState.AUTO_APPROVED,
+            reason="Deterministic policy preflight passed; automatically authorized",
+        )
+        audit.record(
+            tx,
+            "proposal.auto_approved",
+            object_type="action_proposal",
+            object_id=proposal.id,
+            reason=(
+                "All deterministic policy, GST, quality, payee, duplicate and spend checks passed"
+            ),
+            data={
+                "case_id": case.id,
+                "evaluation_id": evaluation.id,
+                "digest": proposal.digest,
+                "amount_minor": str(proposal.amount_minor),
+                "currency": proposal.currency,
+            },
+            simulated=proposal.mode == "SIMULATED",
+        )
+        if case.status == CaseStatus.IN_REVIEW:
+            cases.transition(
+                tx,
+                case,
+                CaseStatus.READY_FOR_ACTION,
+                reason="Automated policy authorization passed",
+            )
+        if auto_cfg is None or auto_cfg.auto_execute_on_preflight_pass:
+            jobs.enqueue(
+                tx,
+                AUTO_EXECUTE_JOB,
+                object_ref=proposal.id,
+                dedupe_key=f"{proposal.id}:auto_exec:{proposal.revision}",
+            )
+        return
+
+    next_state = (
+        ProposalState.NEEDS_REVIEW if evaluation.outcome == "REVIEW" else ProposalState.BLOCKED
+    )
     set_state(tx, proposal, next_state, reason=f"Preflight {evaluation.outcome}")
 
 
@@ -291,10 +360,8 @@ def requeue_preflight(tx: TenantSession, proposal: ActionProposal, reason: str) 
 _INVALIDATE_ON_CHANGE = frozenset(
     {
         ProposalState.PREFLIGHT_PENDING,
-        ProposalState.READY_FOR_APPROVAL,
+        ProposalState.AUTO_APPROVED,
         ProposalState.NEEDS_REVIEW,
-        ProposalState.AWAITING_APPROVAL,
-        ProposalState.APPROVED,
     }
 )
 
@@ -309,6 +376,9 @@ def on_invalidated(listener):
 
 def invalidate(tx: TenantSession, proposal: ActionProposal, reason: str) -> None:
     set_state(tx, proposal, ProposalState.STALE, reason)
+    case = tx.get(Case, proposal.case_id)
+    if case.status == CaseStatus.READY_FOR_ACTION:
+        cases.transition(tx, case, CaseStatus.IN_REVIEW, reason=reason)
     for listener in _invalidation_listeners:
         listener(tx, proposal, reason)
 

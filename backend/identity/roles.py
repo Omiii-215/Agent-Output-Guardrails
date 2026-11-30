@@ -1,7 +1,9 @@
-"""Roles and the capabilities they grant (LLD §8, flows §4).
+"""Roles and the capabilities they grant.
 
-Roles grant distinct capabilities. Being an administrator does not grant
-financial approval, and no role implies another.
+Roles grant distinct capabilities. Human financial approvers have been removed
+in favor of deterministic automated policy authorization; invoice status is
+visible to every role in an organization (operators, users, managers, admins,
+auditors, reviewers, and policy owners).
 """
 
 from __future__ import annotations
@@ -11,15 +13,17 @@ from enum import StrEnum
 
 class Role(StrEnum):
     ORG_ADMIN = "org_admin"
+    MANAGER = "manager"
+    USER = "user"
     POLICY_AUTHOR = "policy_author"
     POLICY_PUBLISHER = "policy_publisher"
     FINANCE_OPERATOR = "finance_operator"
-    FINANCE_APPROVER = "finance_approver"
     COMPLIANCE_REVIEWER = "compliance_reviewer"
     AUDITOR = "auditor"
 
 
 class Capability(StrEnum):
+    INVOICE_STATUS_READ = "invoice.status.read"
     CASE_READ = "case.read"
     CASE_WRITE = "case.write"
     DOCUMENT_UPLOAD = "document.upload"
@@ -28,12 +32,13 @@ class Capability(StrEnum):
     VENDOR_WRITE = "vendor.write"
     BENEFICIARY_VERIFY = "beneficiary.verify"
     PROPOSAL_CREATE = "proposal.create"
-    APPROVAL_REQUEST = "approval.request"
-    APPROVAL_DECIDE = "approval.decide"
     INTENT_CREATE = "intent.create"
     ACTION_HALT = "action.halt"
     RECON_IMPORT = "reconciliation.import"
     RECON_MATCH_APPROVE = "reconciliation.match_approve"
+    INTAKE_READ = "intake.read"
+    INTAKE_MANAGE = "intake.manage"
+    INTAKE_ALLOW = "intake.allow"
     POLICY_AUTHOR = "policy.author"
     POLICY_PUBLISH = "policy.publish"
     AUDIT_READ = "audit.read"
@@ -44,51 +49,97 @@ class Capability(StrEnum):
 
 ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
     Role.ORG_ADMIN: frozenset(
-        {Capability.MEMBER_MANAGE, Capability.OPERATIONS_READ, Capability.ACTION_HALT}
+        {
+            Capability.INVOICE_STATUS_READ,
+            Capability.INTAKE_READ,
+            Capability.MEMBER_MANAGE,
+            Capability.OPERATIONS_READ,
+            Capability.ACTION_HALT,
+        }
     ),
-    Role.POLICY_AUTHOR: frozenset({Capability.POLICY_AUTHOR, Capability.CASE_READ}),
-    Role.POLICY_PUBLISHER: frozenset({Capability.POLICY_PUBLISH, Capability.CASE_READ}),
+    Role.MANAGER: frozenset(
+        {
+            Capability.INVOICE_STATUS_READ,
+            Capability.CASE_READ,
+            Capability.EVALUATION_RUN,
+            Capability.FINDING_RESOLVE,
+            Capability.BENEFICIARY_VERIFY,
+            Capability.PROPOSAL_CREATE,
+            Capability.INTENT_CREATE,
+            Capability.ACTION_HALT,
+            Capability.RECON_MATCH_APPROVE,
+            Capability.INTAKE_READ,
+            Capability.INTAKE_MANAGE,
+            Capability.INTAKE_ALLOW,
+            Capability.AUDIT_READ,
+            Capability.AUDIT_EXPORT,
+            Capability.OPERATIONS_READ,
+        }
+    ),
+    Role.USER: frozenset(
+        {
+            Capability.INVOICE_STATUS_READ,
+            Capability.CASE_READ,
+            Capability.INTAKE_READ,
+        }
+    ),
+    Role.POLICY_AUTHOR: frozenset(
+        {Capability.INVOICE_STATUS_READ, Capability.POLICY_AUTHOR, Capability.CASE_READ}
+    ),
+    Role.POLICY_PUBLISHER: frozenset(
+        {Capability.INVOICE_STATUS_READ, Capability.POLICY_PUBLISH, Capability.CASE_READ}
+    ),
     Role.FINANCE_OPERATOR: frozenset(
         {
+            Capability.INVOICE_STATUS_READ,
             Capability.CASE_READ,
             Capability.CASE_WRITE,
             Capability.DOCUMENT_UPLOAD,
             Capability.EVALUATION_RUN,
             Capability.VENDOR_WRITE,
+            Capability.BENEFICIARY_VERIFY,
             Capability.PROPOSAL_CREATE,
-            Capability.APPROVAL_REQUEST,
             Capability.INTENT_CREATE,
             Capability.RECON_IMPORT,
             Capability.RECON_MATCH_APPROVE,
-        }
-    ),
-    Role.FINANCE_APPROVER: frozenset(
-        {
-            Capability.CASE_READ,
-            Capability.EVALUATION_RUN,
-            Capability.FINDING_RESOLVE,
-            Capability.BENEFICIARY_VERIFY,
-            Capability.APPROVAL_DECIDE,
-            Capability.ACTION_HALT,
-            Capability.RECON_MATCH_APPROVE,
-            Capability.AUDIT_READ,
-            Capability.AUDIT_EXPORT,
+            Capability.INTAKE_READ,
+            Capability.INTAKE_MANAGE,
+            Capability.INTAKE_ALLOW,
         }
     ),
     Role.COMPLIANCE_REVIEWER: frozenset(
-        {Capability.CASE_READ, Capability.FINDING_RESOLVE, Capability.AUDIT_READ}
+        {
+            Capability.INVOICE_STATUS_READ,
+            Capability.CASE_READ,
+            Capability.FINDING_RESOLVE,
+            Capability.AUDIT_READ,
+            Capability.INTAKE_READ,
+        }
     ),
-    Role.AUDITOR: frozenset({Capability.CASE_READ, Capability.AUDIT_READ, Capability.AUDIT_EXPORT}),
+    Role.AUDITOR: frozenset(
+        {
+            Capability.INVOICE_STATUS_READ,
+            Capability.CASE_READ,
+            Capability.AUDIT_READ,
+            Capability.AUDIT_EXPORT,
+            Capability.INTAKE_READ,
+        }
+    ),
 }
 
-# Scopes a machine actor may hold. Service accounts never approve.
+# Scopes a machine actor (collector / automation agent) may hold.
 SERVICE_SCOPES: frozenset[Capability] = frozenset(
     {
+        Capability.INVOICE_STATUS_READ,
         Capability.CASE_READ,
+        Capability.CASE_WRITE,
         Capability.DOCUMENT_UPLOAD,
+        Capability.EVALUATION_RUN,
         Capability.PROPOSAL_CREATE,
-        Capability.APPROVAL_REQUEST,
+        Capability.INTENT_CREATE,
         Capability.RECON_IMPORT,
+        Capability.INTAKE_READ,
+        Capability.INTAKE_MANAGE,
     }
 )
 

@@ -28,11 +28,11 @@ const FAILURE_MODES = [
   {
     id: "self-approval",
     tag: "FAILURE 03",
-    title: "AI Approving Its Own Payments",
+    title: "Slow Human Approvers & Broken Tax Checks",
     problem:
-      "AI agents are built to act. Give one a payment tool and it may assume it’s allowed, skip spending limits, or approve the very payment it set up, with no person looking.",
+      "Manual human approval queues bottleneck finance teams while still missing subtle GSTIN check-digit typos, wrong CGST/IGST splits, and incomplete line-item specificity.",
     solution:
-      "The system won’t let whoever prepared a payment, person or AI, approve it too. A different person approves the exact payment, and any later change cancels their approval.",
+      "Human approvers are removed completely. FinGuard deterministically validates GSTIN checksums, GST slabs, CGST/SGST vs IGST routing, quality score (0–100), spend caps, and SHA-256 digests before auto-authorizing.",
     icon: "⚖",
   },
   {
@@ -157,13 +157,13 @@ export default function ProblemStatement() {
                     <span className="text-xl">🎲</span>
                   </div>
                   <h4 className="font-display font-bold text-lg uppercase text-bone">
-                    Guesswork Maths and Decisions
+                    Guesswork Tax &amp; Quality Checks
                   </h4>
                   <p className="font-body text-sm text-bone/70 mt-2">
-                    The AI can make up a discount, round a balance, or skip a rule when things get complicated. Errors slip through without anyone noticing.
+                    The AI misses invalid GSTIN checksums, wrong CGST/IGST splits, and missing PO/HSN fields — letting sparse or non-compliant invoices slip through unnoticed.
                   </p>
                   <div className="mt-4 pt-3 border-t border-vermilion/20 font-mono text-[11px] text-vermilion">
-                    Result: $42,500 paid without approval
+                    Result: ₹1,85,000 paid on invalid GST
                   </div>
                 </div>
 
@@ -175,13 +175,13 @@ export default function ProblemStatement() {
                     <span className="text-xl">💥</span>
                   </div>
                   <h4 className="font-display font-bold text-lg uppercase text-bone">
-                    One Agent Does Everything
+                    Unverified Direct Payouts
                   </h4>
                   <p className="font-body text-sm text-bone/70 mt-2">
-                    The agent sends payments to the bank with no second person approving. When the connection drops, it tries again and pays twice.
+                    The agent triggers payouts with no deterministic digest lock or atomic spend bucket. When the network drops, retries pay twice — and nobody has live status.
                   </p>
                   <div className="mt-4 pt-3 border-t border-vermilion/20 font-mono text-[11px] text-vermilion">
-                    Result: paid twice, with no record
+                    Result: paid twice, zero visibility
                   </div>
                 </div>
               </>
@@ -190,54 +190,54 @@ export default function ProblemStatement() {
                 <div className="bg-verify/10 border-2 border-verify/50 rounded-lg p-5">
                   <div className="flex items-center justify-between mb-3">
                     <span className="font-mono text-xs text-verify font-bold">
-                      LAYER 1: CHECK FILES
+                      LAYER 1: SEPARATED INTAKE DB
                     </span>
                     <span className="text-xl">🛡️</span>
                   </div>
                   <h4 className="font-display font-bold text-lg uppercase text-bone">
-                    AI Reads, and Shows Its Sources
+                    Auto-Collect &amp; Isolate First
                   </h4>
                   <p className="font-body text-sm text-bone/70 mt-2">
-                    Each file is fingerprinted and held for checking. The AI can only fill in a fixed form, and every value must point to where it appears in the document. Hidden instructions get flagged.
+                    Watch folders, vendor portals, and webhooks auto-collect and update invoices in a physically separated database. Nothing enters the core ledger until explicitly allowed.
                   </p>
                   <div className="mt-4 pt-3 border-t border-verify/30 font-mono text-[11px] text-verify">
-                    Guarantee: every value traced to the document
+                    Guarantee: isolated staging DB + hash update tracking
                   </div>
                 </div>
 
                 <div className="bg-verify/10 border-2 border-verify/50 rounded-lg p-5">
                   <div className="flex items-center justify-between mb-3">
                     <span className="font-mono text-xs text-verify font-bold">
-                      LAYER 2: RULES
+                      LAYER 2: QUALITY &amp; GST ENGINE
                     </span>
                     <span className="text-xl">🔒</span>
                   </div>
                   <h4 className="font-display font-bold text-lg uppercase text-bone">
-                    Firm Rules, Exact Sums
+                    0&ndash;100 Scoring &amp; Tax Proof
                   </h4>
                   <p className="font-body text-sm text-bone/70 mt-2">
-                    The invoice is locked so it can’t change after checking. Plain code, not AI, applies your rules. If a check crashes, the payment is held, never waved through.
+                    Every allowed invoice is scored 0&ndash;100, segregated into Tiers A&ndash;D with missing details listed, and verified for GSTIN mod-36 checksums, GST slabs, and CGST/SGST/IGST math.
                   </p>
                   <div className="mt-4 pt-3 border-t border-verify/30 font-mono text-[11px] text-verify">
-                    Guarantee: exact sums, errors stop payment
+                    Guarantee: bad GST or low quality stops automatically
                   </div>
                 </div>
 
                 <div className="bg-verify/10 border-2 border-verify/50 rounded-lg p-5">
                   <div className="flex items-center justify-between mb-3">
                     <span className="font-mono text-xs text-verify font-bold">
-                      LAYER 3: PAYING
+                      LAYER 3: ZERO-APPROVER PAYOUT
                     </span>
                     <span className="text-xl">🏛️</span>
                   </div>
                   <h4 className="font-display font-bold text-lg uppercase text-bone">
-                    Two People, One Payment
+                    Fully Automated &amp; Visible to All
                   </h4>
                   <p className="font-body text-sm text-bone/70 mt-2">
-                    Whoever asks for a payment can’t approve it. The approver signs off on the exact payment, and the money is set aside first. If the bank goes quiet, we check. We never resend.
+                    No human approvers needed. Verified invoices auto-authorize via SHA-256 payload digests and atomic spend buckets, while live status is visible to every operator, user, and manager.
                   </p>
                   <div className="mt-4 pt-3 border-t border-verify/30 font-mono text-[11px] text-verify">
-                    Guarantee: a record no one can quietly edit
+                    Guarantee: fail-closed automation + universal status board
                   </div>
                 </div>
               </>

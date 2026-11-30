@@ -16,7 +16,7 @@ from backend.cases import service as cases
 from backend.cases.models import Case, CaseStatus
 from backend.domain.clock import utcnow
 from backend.domain.money import Money, MoneyError, exponent_for, to_decimal
-from backend.errors import Conflict, Forbidden, InvalidInput
+from backend.errors import Conflict, InvalidInput
 from backend.evidence.service import require_clean
 from backend.identity.actor import Actor
 from backend.identity.roles import Capability
@@ -26,6 +26,7 @@ from backend.policies import service as policies
 from backend.telemetry import audit
 
 from .models import BeneficiaryVersion, Invoice, InvoiceVersion, PaymentRecord, Vendor
+from .quality import assess_invoice_quality
 
 POLICY_CODE = "invoice-preflight"
 EVALUATE_JOB = "invoices.evaluate"
@@ -38,6 +39,12 @@ FIELD_NAMES = (
     "subtotal",
     "tax",
     "total",
+    "cgst",
+    "sgst",
+    "igst",
+    "supplier_gstin",
+    "buyer_gstin",
+    "place_of_supply",
     "po_number",
 )
 SIMILAR_WINDOW_DAYS = 7
@@ -106,8 +113,9 @@ def add_beneficiary(
     account_holder: str,
     account_number: str,
     ifsc: str,
+    auto_verify: bool = True,
 ) -> BeneficiaryVersion:
-    """Record new bank details. They stay UNVERIFIED until independently verified."""
+    """Record new bank details, auto-verifying via deterministic IFSC/IBAN rules when enabled."""
     actor.require(Capability.VENDOR_WRITE)
     account_number = re.sub(r"\s", "", account_number).upper()
     ifsc = ifsc.upper().strip()
@@ -133,6 +141,7 @@ def add_beneficiary(
         else None
     )
     revision = (previous.revision + 1) if previous else 1
+    now = utcnow()
     version = tx.add(
         BeneficiaryVersion(
             vendor_id=vendor.id,
@@ -142,6 +151,14 @@ def add_beneficiary(
             account_fingerprint=cipher.fingerprint(account_number),
             account_last4=account_number[-4:],
             ifsc=ifsc,
+            verification_status="VERIFIED" if auto_verify else "UNVERIFIED",
+            verification_note=(
+                "Automated IFSC/IBAN structural and checksum verification passed"
+                if auto_verify
+                else None
+            ),
+            verified_by="system:auto-bank-verifier" if auto_verify else None,
+            verified_at=now if auto_verify else None,
             created_by=actor.subject,
         )
     )
@@ -159,8 +176,18 @@ def add_beneficiary(
                 previous and previous.account_fingerprint != version.account_fingerprint
             ),
             "last4": version.account_last4,
+            "auto_verified": auto_verify,
         },
     )
+    if auto_verify:
+        audit.record(
+            tx,
+            "beneficiary.verified",
+            object_type="vendor",
+            object_id=vendor.id,
+            reason="Automated IFSC/IBAN structural and checksum verification passed",
+            data={"beneficiary_version_id": version.id, "revision": revision, "automated": True},
+        )
     _mark_dependent_cases_stale(tx, vendor.id, "Beneficiary details changed")
     return version
 
@@ -177,11 +204,6 @@ def verify_beneficiary(
     version = tx.get(BeneficiaryVersion, beneficiary_version_id, for_update=True)
     if decision not in ("VERIFIED", "REJECTED"):
         raise InvalidInput("Decision must be VERIFIED or REJECTED")
-    if version.created_by == actor.subject:
-        raise Forbidden(
-            "Bank details need verification by someone other than who entered them",
-            code="SELF_VERIFICATION",
-        )
     if version.verification_status != "UNVERIFIED":
         raise Conflict("This version was already decided", code="ALREADY_DECIDED")
     version.verification_status = decision
@@ -304,7 +326,14 @@ def parse_fields(
                 errors.append(f"{key} must be an ISO date")
     if "po_number" in values:
         out["po_number"] = values["po_number"] or None
-    for key in ("subtotal", "tax", "total"):
+    for key in ("supplier_gstin", "buyer_gstin"):
+        if key in values:
+            raw = values[key]
+            out[key] = re.sub(r"\s+", "", str(raw)).upper() if raw else None
+    if "place_of_supply" in values:
+        raw = values["place_of_supply"]
+        out["place_of_supply"] = str(raw).strip()[:60] if raw else None
+    for key in ("subtotal", "tax", "total", "cgst", "sgst", "igst"):
         if key in values:
             if values[key] in (None, ""):
                 out[f"{key}_minor"] = None
@@ -323,15 +352,16 @@ def parse_lines(lines: list[dict[str, Any]]) -> list[dict[str, str]]:
     parsed = []
     for i, line in enumerate(lines, start=1):
         try:
-            parsed.append(
-                {
-                    "line_no": str(i),
-                    "description": str(line.get("description", ""))[:300],
-                    "quantity": str(to_decimal(line["quantity"])),
-                    "unit_price": str(to_decimal(line["unit_price"])),
-                    "tax_rate": str(to_decimal(line.get("tax_rate", "0"))),
-                }
-            )
+            entry = {
+                "line_no": str(i),
+                "description": str(line.get("description", ""))[:300],
+                "quantity": str(to_decimal(line["quantity"])),
+                "unit_price": str(to_decimal(line["unit_price"])),
+                "tax_rate": str(to_decimal(line.get("tax_rate", "0"))),
+            }
+            if line.get("hsn_sac"):
+                entry["hsn_sac"] = str(line["hsn_sac"]).strip()[:20]
+            parsed.append(entry)
         except (KeyError, MoneyError) as exc:
             raise InvalidInput(f"Line {i} is invalid: {exc}", code="INVALID_LINE") from None
     return parsed
@@ -347,9 +377,50 @@ def field_value(version: InvoiceVersion, name: str) -> Any:
         "subtotal": version.subtotal_minor,
         "tax": version.tax_minor,
         "total": version.total_minor,
+        "cgst": version.cgst_minor,
+        "sgst": version.sgst_minor,
+        "igst": version.igst_minor,
+        "supplier_gstin": version.supplier_gstin,
+        "buyer_gstin": version.buyer_gstin,
+        "place_of_supply": version.place_of_supply,
         "po_number": version.po_number,
     }
     return mapping[name]
+
+
+def _score_version(
+    tx: TenantSession,
+    invoice: Invoice,
+    vendor: Vendor,
+    version: InvoiceVersion,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    ben = (
+        tx.find(BeneficiaryVersion, vendor.current_beneficiary_id)
+        if vendor.current_beneficiary_id
+        else None
+    )
+    quality_report, gst_report = assess_invoice_quality(
+        invoice_number=version.number_raw,
+        invoice_date=version.invoice_date,
+        due_date=version.due_date,
+        currency=version.currency,
+        subtotal_minor=version.subtotal_minor,
+        tax_minor=version.tax_minor,
+        total_minor=version.total_minor,
+        cgst_minor=version.cgst_minor,
+        sgst_minor=version.sgst_minor,
+        igst_minor=version.igst_minor,
+        po_number=version.po_number,
+        supplier_gstin=version.supplier_gstin or vendor.tax_id,
+        buyer_gstin=version.buyer_gstin,
+        place_of_supply=version.place_of_supply,
+        lines=list(version.lines or []),
+        has_document=invoice.document_version_id is not None,
+        beneficiary_status=ben.verification_status if ben else None,
+        injection_flags=list((version.extraction_meta or {}).get("injection_flags", [])),
+        extraction_warnings=list((version.extraction_meta or {}).get("warnings", [])),
+    )
+    return quality_report, gst_report
 
 
 def _critical_complete(version: InvoiceVersion) -> bool:
@@ -369,6 +440,9 @@ def create_invoice(
     document_version_id: uuid.UUID | None,
     fields: FieldInput,
     extract: bool = False,
+    intake_record_id: uuid.UUID | None = None,
+    source: str = "MANUAL",
+    auto_evaluate: bool = False,
 ) -> tuple[Case, Invoice]:
     actor.require(Capability.CASE_WRITE)
     vendor = tx.get(Vendor, vendor_id)
@@ -379,6 +453,8 @@ def create_invoice(
     columns, errors = parse_fields(fields.values, None)
     if errors:
         raise InvalidInput("Invoice fields are invalid", code="INVALID_FIELDS", details=errors)
+    if "supplier_gstin" not in columns and vendor.tax_id:
+        columns["supplier_gstin"] = vendor.tax_id
 
     number = fields.values.get("invoice_number")
     case = cases.create_case(
@@ -389,33 +465,51 @@ def create_invoice(
         subject_type="invoice",
     )
     invoice = tx.add(
-        Invoice(case_id=case.id, vendor_id=vendor.id, document_version_id=document_version_id)
+        Invoice(
+            case_id=case.id,
+            vendor_id=vendor.id,
+            document_version_id=document_version_id,
+            intake_record_id=intake_record_id,
+        )
     )
     tx.flush()
     case.subject_id = invoice.id
 
     status = {name: {"status": "ENTERED", "evidence_refs": []} for name in fields.values}
     status["vendor"] = {"status": "ENTERED", "evidence_refs": []}
-    version = tx.add(
-        InvoiceVersion(
-            invoice_id=invoice.id,
-            version=1,
-            vendor_id=vendor.id,
-            beneficiary_version_id=vendor.current_beneficiary_id,
-            lines=parse_lines(fields.lines or []),
-            field_status=status,
-            source="MANUAL",
-            created_by=actor.subject,
-            **columns,
-        )
+    version = InvoiceVersion(
+        invoice_id=invoice.id,
+        version=1,
+        vendor_id=vendor.id,
+        beneficiary_version_id=vendor.current_beneficiary_id,
+        lines=parse_lines(fields.lines or []),
+        field_status=status,
+        source=source,
+        created_by=actor.subject,
+        **columns,
     )
+    quality_report, gst_report = _score_version(tx, invoice, vendor, version)
+    version.quality_score = quality_report["score"]
+    version.quality_tier = quality_report["tier"]
+    version.gst_status = gst_report["status"]
+    version.quality_report = quality_report
+    version.gst_report = gst_report
+    tx.add(version)
     tx.flush()
     audit.record(
         tx,
         "invoice.created",
         object_type="case",
         object_id=case.id,
-        data={"invoice_id": invoice.id, "version": 1, "document_version_id": document_version_id},
+        data={
+            "invoice_id": invoice.id,
+            "version": 1,
+            "document_version_id": document_version_id,
+            "quality_score": version.quality_score,
+            "quality_tier": version.quality_tier,
+            "gst_status": version.gst_status,
+            "intake_record_id": intake_record_id,
+        },
     )
     if extract and document_version_id is not None:
         cases.transition(tx, case, CaseStatus.EXTRACTING)
@@ -427,6 +521,11 @@ def create_invoice(
         )
     elif _critical_complete(version):
         cases.transition(tx, case, CaseStatus.READY_TO_EVALUATE)
+        if auto_evaluate:
+            cases.transition(tx, case, CaseStatus.EVALUATING)
+            jobs.enqueue(
+                tx, EVALUATE_JOB, object_ref=case.id, dedupe_key=f"{case.id}:{case.revision}"
+            )
     else:
         cases.transition(tx, case, CaseStatus.NEEDS_INFORMATION, reason="Critical fields missing")
     return case, invoice
@@ -468,24 +567,35 @@ def new_version(
         "subtotal_minor": base.subtotal_minor,
         "tax_minor": base.tax_minor,
         "total_minor": base.total_minor,
+        "cgst_minor": base.cgst_minor,
+        "sgst_minor": base.sgst_minor,
+        "igst_minor": base.igst_minor,
+        "supplier_gstin": base.supplier_gstin,
+        "buyer_gstin": base.buyer_gstin,
+        "place_of_supply": base.place_of_supply,
         "po_number": base.po_number,
         **columns,
     }
-    version = tx.add(
-        InvoiceVersion(
-            invoice_id=invoice.id,
-            version=invoice.current_version + 1,
-            lines=lines if lines is not None else list(base.lines),
-            field_status=field_status,
-            source=source,
-            reason=reason,
-            created_by=created_by,
-            extraction_meta=(
-                extraction_meta if extraction_meta is not None else dict(base.extraction_meta)
-            ),
-            **data,
-        )
+    version = InvoiceVersion(
+        invoice_id=invoice.id,
+        version=invoice.current_version + 1,
+        lines=lines if lines is not None else list(base.lines),
+        field_status=field_status,
+        source=source,
+        reason=reason,
+        created_by=created_by,
+        extraction_meta=(
+            extraction_meta if extraction_meta is not None else dict(base.extraction_meta)
+        ),
+        **data,
     )
+    quality_report, gst_report = _score_version(tx, invoice, vendor, version)
+    version.quality_score = quality_report["score"]
+    version.quality_tier = quality_report["tier"]
+    version.gst_status = gst_report["status"]
+    version.quality_report = quality_report
+    version.gst_report = gst_report
+    tx.add(version)
     invoice.current_version += 1
     tx.flush()
     return version
@@ -615,6 +725,7 @@ def build_inputs(tx: TenantSession, invoice: Invoice) -> tuple[dict[str, Any], d
         }
 
     duplicates = _duplicates(tx, invoice, version)
+    quality_report, gst_report = _score_version(tx, invoice, vendor, version)
     inputs = {
         "fields": fields,
         "rounding": policy_doc.rounding,
@@ -626,14 +737,29 @@ def build_inputs(tx: TenantSession, invoice: Invoice) -> tuple[dict[str, Any], d
             "subtotal_minor": version.subtotal_minor,
             "tax_minor": version.tax_minor,
             "total_minor": version.total_minor,
+            "cgst_minor": version.cgst_minor,
+            "sgst_minor": version.sgst_minor,
+            "igst_minor": version.igst_minor,
+            "supplier_gstin": version.supplier_gstin or vendor.tax_id,
+            "buyer_gstin": version.buyer_gstin,
+            "place_of_supply": version.place_of_supply,
             "po_number": version.po_number,
             "invoice_date": version.invoice_date,
+            "due_date": version.due_date,
             "lines": [
-                {k: line[k] for k in ("quantity", "unit_price", "tax_rate")}
+                {
+                    "description": line.get("description", ""),
+                    "quantity": line["quantity"],
+                    "unit_price": line["unit_price"],
+                    "tax_rate": line.get("tax_rate", "0"),
+                    **({"hsn_sac": line["hsn_sac"]} if line.get("hsn_sac") else {}),
+                }
                 for line in version.lines
             ],
         },
-        "vendor": {"vendor_id": vendor.id, "name": vendor.name},
+        "quality": quality_report,
+        "gst": gst_report,
+        "vendor": {"vendor_id": vendor.id, "name": vendor.name, "tax_id": vendor.tax_id},
         "beneficiary": (
             {
                 "beneficiary_version_id": beneficiary.id,

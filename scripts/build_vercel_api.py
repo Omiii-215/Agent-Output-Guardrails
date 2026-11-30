@@ -24,21 +24,25 @@ def main() -> int:
     shutil.copy2(ROOT / "apps" / "__init__.py", OUT / "apps" / "__init__.py")
     shutil.copytree(ROOT / "apps" / "api", OUT / "apps" / "api", ignore=IGNORE)
     shutil.copytree(ROOT / "backend", OUT / "backend", ignore=IGNORE)
-    subprocess.run(
-        [
-            "uv",
-            "export",
-            "--frozen",
-            "--no-dev",
-            "--no-hashes",
-            "--no-emit-project",
-            "--output-file",
-            str(OUT / "requirements.txt"),
-        ],
-        check=True,
-        cwd=ROOT,
-        stdout=subprocess.DEVNULL,
-    )
+    uv_bin = shutil.which("uv")
+    if uv_bin:
+        subprocess.run(
+            [
+                uv_bin,
+                "export",
+                "--frozen",
+                "--no-dev",
+                "--no-hashes",
+                "--no-emit-project",
+                "--output-file",
+                str(OUT / "requirements.txt"),
+            ],
+            check=True,
+            cwd=ROOT,
+            stdout=subprocess.DEVNULL,
+        )
+    elif not (OUT / "requirements.txt").exists():
+        raise RuntimeError("uv not found and deploy/vercel-api/requirements.txt is missing")
     print(f"built {OUT}")
     return 0
 

@@ -48,13 +48,13 @@ npm start          # starts on port 3001
 | **Hero** | Headline reveal with rotating stamp animation on floating invoice cards |
 | **Pipeline** (§01) | Scroll-pinned horizontal pipeline — 14 gates, animated token + morphing digest hash |
 | **Injection Demo** (§02) | Fake invoice with hidden white-on-white prompt injection revealed by scan line |
-| **Maker-Checker** (§03) | Split-screen approval demo — proposer rejected, independent approver required |
+| **Automated Intake & Control** (§03) | Split-screen demo — separated Intake DB staging + zero-human-approver automated policy authorization |
 | **Unknown Reconcile** (§04) | Lost-response animation — reconcile loop, never resend |
-| **Modules Wall** (§05) | Built vs gated modules — padlock rattle on hover |
+| **Modules Wall** (§05) | All 8 active financial guardrail modules |
 | **Dataset Run** (§06) | 26-invoice test run with count-up animation |
 | **Audit Ticker** (§07) | Endless two-row marquee of append-only chained-hash log lines |
-| **Honesty** | "WE ARE A PROTOTYPE." — big legal stamp, honest status |
-| **Persona Picker** | 5 tilted ticket cards (operator, approver, auditor, policy author, admin) |
+| **Honesty** | 6 concrete guarantees — separated intake DB, quality & GST verification, zero human approvers, universal status |
+| **Persona Picker** | 6 tilted ticket cards (operator, manager, user, auditor, policy author, admin) |
 | **Footer** | Wordmark + GitHub link |
 
 ---

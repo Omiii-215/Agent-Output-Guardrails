@@ -70,8 +70,8 @@ body {
 
 /* Fluid display sizes: smooth from phone to wide desktop, no jumps between breakpoints. */
 @utility display-hero {
-  font-size: clamp(3rem, 1.1rem + 7.4vw, 8.75rem);
-  line-height: 0.88;
+  font-size: clamp(2.5rem, 1rem + 5.5vw, 6.5rem);
+  line-height: 0.92;
   letter-spacing: -0.01em;
 }
 @utility display-2xl {

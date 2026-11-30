@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "FinGuard — Evidence and control for AI-assisted finance",
+  title: "FinGuard — Automated Invoice Control, Quality Scoring & GST Verification",
   description:
-    "AI can read an invoice, but it never gets to move money on its own. FinGuard wraps AI in deterministic controls and keeps evidence for every step.",
+    "Automatically collect invoices in a separated database, score quality and missing context, verify Indian GST and tax math, share live status with all operators, users and managers, and authorize payouts automatically without human approvers.",
   openGraph: {
-    title: "FinGuard — Your AI can read the invoice. It can't move the money.",
+    title: "FinGuard — Automated Invoice Intake, GST Verification & Zero-Approver Control",
     description:
-      "Evidence and a second pair of eyes between AI and every payment.",
+      "Separated intake database, 0–100 quality segregation, GST verification, universal status visibility, and reliable automated authorization.",
     type: "website",
   },
 };

@@ -7,12 +7,12 @@ from backend.audit.exports import AuditExport
 from backend.domain.canonical import digest
 from backend.domain.clock import utcnow
 from backend.worker import run_once
-from tests.support import approved_proposal, create_intent
+from tests.support import auto_approved_proposal, create_intent
 
 
 def full_flow(world, runtime):
-    detail, proposal, request = approved_proposal(world, runtime)
-    intent = create_intent(world, proposal, request)
+    detail, proposal = auto_approved_proposal(world, runtime)
+    intent = create_intent(world, proposal)
     run_once(runtime)
     world.acme_as("operator").post(
         f"/v1/simulator/intents/{intent['id']}/advance", json={"state": "SETTLED"}
@@ -44,10 +44,10 @@ def test_export_reconstructs_the_decision_without_restricted_data(world, runtime
     assert case["case"]["status"] == "RESOLVED"
     assert {e["kind"] for e in case["evaluations"]} == {"DOCUMENT", "ACTION", "EXECUTION"}
     assert case["snapshots"] and case["policy_versions"]
-    assert case["approval_decisions"][0]["actor_subject"] == "approver@acme.test"
+    assert case["proposals"][0]["state"] == "INTENT_CREATED"
     assert case["intents"][0]["state"] == "SETTLED"
     actions = {e["action"] for e in case["audit_events"]}
-    assert {"proposal.created", "approval.approved", "intent.settled"} <= actions
+    assert {"proposal.created", "proposal.auto_approved", "intent.settled"} <= actions
 
     text = raw.text
     assert "123456789012" not in text
@@ -74,14 +74,14 @@ def test_export_permissions_scope_and_expiry(world, runtime, db):
         == 403
     )
     assert (
-        world.globex_as("approver")
+        world.globex_as("manager")
         .post("/v1/audit-exports", json={"purpose": "cross-tenant probe", "case_ids": [case_id]})
         .status_code
         == 404
     )
     requested = export(world, runtime, [case_id])
     assert (
-        world.globex_as("approver").get(f"/v1/audit-exports/{requested['id']}/download").status_code
+        world.globex_as("manager").get(f"/v1/audit-exports/{requested['id']}/download").status_code
         == 404
     )
     with db.admin() as s:

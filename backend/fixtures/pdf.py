@@ -63,22 +63,62 @@ def invoice_pdf(
     vendor: str,
     number: str,
     date: str,
-    lines: list[tuple[str, str, str, str]],
+    lines: list[tuple[str, ...]],
     total: str,
     po: str | None = None,
+    due_date: str | None = None,
+    supplier_gstin: str | None = None,
+    buyer_gstin: str | None = None,
+    place_of_supply: str | None = None,
+    subtotal: str | None = None,
+    tax: str | None = None,
+    cgst: str | None = None,
+    sgst: str | None = None,
+    igst: str | None = None,
+    currency: str = "INR",
     extra: list[str] | None = None,
 ) -> bytes:
-    """Synthetic invoice. ``lines`` are (description, qty, unit price, tax %)."""
+    """Synthetic invoice PDF.
+
+    ``lines`` are (desc, qty, unit_price, tax%) or (desc, hsn, qty, unit_price, tax%).
+    """
     body = [
         f"{vendor}",
         "TAX INVOICE",
         f"Invoice No: {number}",
         f"Invoice Date: {date}",
     ]
+    if due_date:
+        body.append(f"Due Date: {due_date}")
+    if supplier_gstin:
+        body.append(f"Supplier GSTIN: {supplier_gstin}")
+    if buyer_gstin:
+        body.append(f"Buyer GSTIN: {buyer_gstin}")
+    if place_of_supply:
+        body.append(f"Place of Supply: {place_of_supply}")
     if po:
         body.append(f"PO Number: {po}")
-    body.append("Item | Qty | Unit Price | Tax")
-    body += [f"{d} | {q} | {p} | {t}%" for d, q, p, t in lines]
-    body.append(f"Grand Total: INR {total}")
+    has_hsn = any(len(line) == 5 for line in lines)
+    body.append(
+        "Item | HSN | Qty | Unit Price | Tax" if has_hsn else "Item | Qty | Unit Price | Tax"
+    )
+    for line in lines:
+        if len(line) == 5:
+            d, hsn, q, p, t = line
+            body.append(f"{d} | {hsn} | {q} | {p} | {t}%")
+        else:
+            d, q, p, t = line
+            body.append(f"{d} | {q} | {p} | {t}%")
+    if subtotal:
+        body.append(f"Subtotal: {currency} {subtotal}")
+    if cgst:
+        body.append(f"CGST: {currency} {cgst}")
+    if sgst:
+        body.append(f"SGST: {currency} {sgst}")
+    if igst:
+        body.append(f"IGST: {currency} {igst}")
+    if tax:
+        body.append(f"Total GST: {currency} {tax}")
+    body.append(f"Grand Total: {currency} {total}")
     body += extra or []
     return text_pdf([body])

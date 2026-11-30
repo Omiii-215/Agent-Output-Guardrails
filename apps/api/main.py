@@ -15,11 +15,11 @@ from fastapi.responses import JSONResponse
 
 from apps.api.routes import (
     actions,
-    approvals,
     audit,
     cases,
     evidence,
     identity,
+    intake,
     invoices,
     operations,
     policies,
@@ -51,8 +51,8 @@ ROUTERS = (
     cases.router,
     policies.router,
     invoices.router,
+    intake.router,
     actions.router,
-    approvals.router,
     reconciliation.router,
     audit.router,
     operations.router,

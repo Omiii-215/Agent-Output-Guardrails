@@ -64,6 +64,7 @@ class AcceptedLine:
     start: int
     end: int
     excerpt: str
+    hsn_sac: str | None = None
 
 
 @dataclass
@@ -95,7 +96,7 @@ def _value_ok(name: str, value: str) -> bool:
     try:
         if name in ("invoice_date", "due_date"):
             date.fromisoformat(value)
-        elif name == "total":
+        elif name in ("subtotal", "tax", "total", "cgst", "sgst", "igst"):
             return Decimal(value.replace(",", "")) >= 0
         elif name == "currency":
             return value in CURRENCY_EXPONENTS
@@ -141,7 +142,11 @@ def extract_invoice(
 
 def _accept(f: ExtractedField, pages: dict[int, str], outcome: ExtractionOutcome) -> bool:
     c = f.citation
-    value = f.value.replace(",", "") if f.name == "total" else f.value.strip()
+    value = (
+        f.value.replace(",", "")
+        if f.name in ("subtotal", "tax", "total", "cgst", "sgst", "igst")
+        else f.value.strip()
+    )
     if not _citation_ok(pages, c.page, c.start, c.end, f.value):
         outcome.warnings.append(f"CITATION_INVALID:{f.name}")
         return False
@@ -183,6 +188,7 @@ def _accept_line(line: ExtractedLine, pages: dict[int, str], outcome: Extraction
             c.start,
             c.end,
             text[c.start : c.end].strip(),
+            hsn_sac=line.hsn_sac,
         )
     )
 
