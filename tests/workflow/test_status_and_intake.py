@@ -8,6 +8,7 @@ from pathlib import Path
 from backend.fixtures.pdf import invoice_pdf
 from backend.intake import collector
 from backend.intake import service as intake_service
+from backend.worker import run_once
 from tests.support import (
     VALID_BUYER_GSTIN,
     VALID_SUPPLIER_GSTIN,
@@ -176,10 +177,42 @@ def test_separated_intake_db_collect_update_allow_and_process(world, runtime):
     assert res["processing"]["gst_status"] == "VERIFIED"
     assert res["processing"]["intent_state"] == "ACCEPTED"
 
-    # Case now exists in core DB and is tracked on the status board
+    # Case now exists in core DB and is tracked on the status board as "At Bank · Processing"
     detail = case_detail(world, res["processing"]["case_id"], persona="user")
     assert detail["invoice"]["intake_record_id"] == rec_after["id"]
-    assert detail["intents"][0]["execution"]["state"] == "ACCEPTED"
+    intent = detail["intents"][0]
+    assert intent["execution"]["state"] == "ACCEPTED"
+
+    processing_board = usr.get("/v1/invoices/status").json()
+    assert processing_board["summary"]["in_bank_processing_count"] == 1
+    assert processing_board["summary"]["bank_settled_count"] == 0
+    proc_item = next(
+        i for i in processing_board["items"] if i["invoice_number"] == "SGM/WATCH/001"
+    )
+    assert proc_item["stage"] == "PAYMENT_PROCESSING"
+    assert proc_item["payment_state"] == "ACCEPTED"
+    assert proc_item["intent_id"] == intent["id"]
+    assert proc_item["provider_reference"] == intent["provider"]["reference"]
+    assert proc_item["provider_reference"] is not None
+
+    # Filtering by stage=PAYMENT_PROCESSING and searching by bank reference both locate it
+    by_stage = usr.get("/v1/invoices/status?stage=PAYMENT_PROCESSING").json()
+    assert [i["invoice_number"] for i in by_stage["items"]] == ["SGM/WATCH/001"]
+    by_ref = usr.get(f"/v1/invoices/status?search={proc_item['provider_reference']}").json()
+    assert [i["invoice_number"] for i in by_ref["items"]] == ["SGM/WATCH/001"]
+
+    # Bank confirms settlement -> moves from "At Bank · Processing" to "Paid & Confirmed by Bank"
+    adv = op.post(f"/v1/simulator/intents/{intent['id']}/advance", json={"state": "SETTLED"})
+    assert adv.status_code == 200, adv.text
+    run_once(runtime)
+    settled_board = usr.get("/v1/invoices/status").json()
+    assert settled_board["summary"]["in_bank_processing_count"] == 0
+    assert settled_board["summary"]["bank_settled_count"] == 1
+    settled_item = next(
+        i for i in settled_board["items"] if i["invoice_number"] == "SGM/WATCH/001"
+    )
+    assert settled_item["stage"] == "SETTLED"
+    assert settled_item["payment_state"] == "SETTLED"
 
     # 4. Rejecting the second invoice keeps it out of the core DB
     rec_pdf = next(i for i in overview["items"] if i["invoice_number"] == "KL/WATCH/002")

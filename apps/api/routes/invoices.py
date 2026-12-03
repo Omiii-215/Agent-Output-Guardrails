@@ -167,11 +167,22 @@ def _derive_stage(
     if case.status == CaseStatus.CLOSED:
         return "CLOSED", "Closed"
     if intent_state == "SETTLED" or case.status == CaseStatus.RESOLVED:
-        return "SETTLED", "Paid & Settled"
+        return "SETTLED", "Confirmed & Paid by Bank"
+    if intent_state == "FAILED":
+        return "PAYMENT_FAILED", "Rejected by Bank"
+    if intent_state == "REVERSED":
+        return "PAYMENT_REVERSED", "Reversed by Bank"
     if intent_state in ("CREATED", "RESERVED", "SUBMITTING", "ACCEPTED", "UNKNOWN"):
-        return "PAYMENT_PROCESSING", f"Automated Payment ({intent_state.title()})"
+        labels = {
+            "CREATED": "Queued for Bank",
+            "RESERVED": "Budget Reserved · Queued for Bank",
+            "SUBMITTING": "Sending to Bank",
+            "ACCEPTED": "At Bank · Waiting Confirmation",
+            "UNKNOWN": "Checking Bank Status",
+        }
+        return "PAYMENT_PROCESSING", labels[intent_state]
     if proposal_state == "AUTO_APPROVED" or case.status == CaseStatus.READY_FOR_ACTION:
-        return "AUTO_APPROVED", "Auto-Authorized for Payment"
+        return "AUTO_APPROVED", "Auto-Approved · Ready for Bank"
     if proposal_state == "BLOCKED" or evaluation_outcome == "BLOCK":
         return "BLOCKED", "Blocked by Verification"
     if case.status == CaseStatus.EXTRACTING:
@@ -239,6 +250,13 @@ def _collect_status_items(
                     "evaluation_outcome": ev.outcome if ev else case.outcome,
                     "proposal_state": proposal.state if proposal else None,
                     "payment_state": intent.state if intent else None,
+                    "intent_id": str(intent.id) if intent else None,
+                    "provider_reference": intent.provider_reference if intent else None,
+                    "payment_reason": (
+                        intent.state_reason
+                        if intent
+                        else (proposal.state_reason if proposal else None)
+                    ),
                     "automation_mode": "AUTOMATED_POLICY",
                     "quality_score": quality_report["score"],
                     "quality_tier": quality_report["tier"],
@@ -304,6 +322,9 @@ def _collect_status_items(
                     "evaluation_outcome": None,
                     "proposal_state": None,
                     "payment_state": None,
+                    "intent_id": None,
+                    "provider_reference": None,
+                    "payment_reason": None,
                     "automation_mode": "AWAITING_ALLOWANCE",
                     "quality_score": rec.preliminary_quality_score or q_rep.get("score") or 0,
                     "quality_tier": rec.preliminary_quality_tier
@@ -362,7 +383,27 @@ def list_invoice_statuses(
 
     filtered = all_items
     if stage:
-        filtered = [i for i in filtered if i["stage"] == stage]
+        if stage == "NEEDS_ATTENTION":
+            attn = {
+                "BLOCKED",
+                "NEEDS_REVIEW",
+                "NEEDS_INFORMATION",
+                "PAYMENT_FAILED",
+                "PAYMENT_REVERSED",
+            }
+            filtered = [i for i in filtered if i["stage"] in attn]
+        elif stage == "PENDING_INBOX":
+            filtered = [
+                i
+                for i in filtered
+                if i["stage"] in {"COLLECTED_AWAITING_ALLOWANCE", "UPDATED_AWAITING_ALLOWANCE"}
+            ]
+        elif stage == "BANK_REJECTED":
+            filtered = [
+                i for i in filtered if i["stage"] in {"PAYMENT_FAILED", "PAYMENT_REVERSED"}
+            ]
+        else:
+            filtered = [i for i in filtered if i["stage"] == stage]
     if quality_tier:
         filtered = [i for i in filtered if i["quality_tier"] == quality_tier]
     if gst_status:
@@ -375,6 +416,7 @@ def list_invoice_statuses(
             if q in (i["invoice_number"] or "").lower()
             or q in (i["vendor_name"] or "").lower()
             or q in (i["vendor_gstin"] or "").lower()
+            or q in (i["provider_reference"] or "").lower()
         ]
 
     segregated: dict[str, list[dict[str, Any]]] = {
@@ -404,12 +446,19 @@ def list_invoice_statuses(
             "by_gst_status": by_gst,
             "pending_intake_count": by_stage.get("COLLECTED_AWAITING_ALLOWANCE", 0)
             + by_stage.get("UPDATED_AWAITING_ALLOWANCE", 0),
+            "auto_approved_count": by_stage.get("AUTO_APPROVED", 0),
+            "in_bank_processing_count": by_stage.get("PAYMENT_PROCESSING", 0),
+            "bank_settled_count": by_stage.get("SETTLED", 0),
+            "bank_failed_count": by_stage.get("PAYMENT_FAILED", 0)
+            + by_stage.get("PAYMENT_REVERSED", 0),
             "auto_approved_or_settled_count": by_stage.get("AUTO_APPROVED", 0)
             + by_stage.get("PAYMENT_PROCESSING", 0)
             + by_stage.get("SETTLED", 0),
             "blocked_or_review_count": by_stage.get("BLOCKED", 0)
             + by_stage.get("NEEDS_REVIEW", 0)
-            + by_stage.get("NEEDS_INFORMATION", 0),
+            + by_stage.get("NEEDS_INFORMATION", 0)
+            + by_stage.get("PAYMENT_FAILED", 0)
+            + by_stage.get("PAYMENT_REVERSED", 0),
         },
         "segregated": segregated,
         "items": filtered,

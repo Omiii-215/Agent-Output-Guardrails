@@ -12,7 +12,7 @@ import {
   primaryWorkspaceFor,
 } from "@/lib/access";
 import { useMe } from "@/components/Shell";
-import { ErrorNote, FeatureCard, Loading, Money, QualityBadge, Section, Status } from "@/components/ui";
+import { ErrorNote, FeatureCard, Loading, Money, PaymentTracker, QualityBadge, Section, Status } from "@/components/ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export default function Overview() {
@@ -77,33 +77,72 @@ export default function Overview() {
 
       <ErrorNote error={invStatus.error} />
 
-      {/* 1. Key Numbers */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Total Invoices" value={summary?.total} href="/invoices/status" />
-        <Stat
-          label="Approved or Paid"
-          value={summary?.auto_approved_or_settled_count}
-          href="/invoices/status"
-        />
-        {canIntake ? (
+      {/* 1. Live Payment & Bank Progress Pipeline */}
+      <Section
+        step="Live Progress"
+        title="Where Your Invoices Stand (Inbox → Paid by Bank)"
+        subtitle="Click any stage to see the invoices currently at that step."
+        actions={
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="muted">
+              Total: <strong>{summary?.total ?? "\u2014"}</strong>
+            </span>
+            <span className="muted">&middot;</span>
+            <Link href="/invoices/quality" className="underline">
+              Avg Score: <strong>{summary ? `${summary.average_quality_score}/100` : "\u2014"}</strong>
+            </Link>
+            {(summary?.bank_failed_count ?? 0) > 0 ? (
+              <Link
+                href="/invoices/status?stage=BANK_REJECTED"
+                className="status-badge status-block"
+                style={{ textDecoration: "none" }}
+              >
+                {summary.bank_failed_count} Bank Rejected
+              </Link>
+            ) : null}
+          </div>
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Stat
-            label="Waiting in Inbox"
+            label="1. Waiting in Inbox"
             value={summary?.pending_intake_count}
-            href="/intake"
+            hint="Not checked yet"
+            href={canIntake ? "/intake" : "/invoices/status?stage=PENDING_INBOX"}
           />
-        ) : (
           <Stat
-            label="Needs Attention"
-            value={summary?.blocked_or_review_count}
-            href="/invoices/status?stage=BLOCKED"
+            label="2. Auto-Approved"
+            value={summary?.auto_approved_count}
+            hint="Ready to send to bank"
+            href="/invoices/status?stage=AUTO_APPROVED"
           />
-        )}
-        <Stat
-          label="Average Score"
-          value={summary ? `${summary.average_quality_score}/100` : undefined}
-          href="/invoices/quality"
-        />
-      </div>
+          <Stat
+            label="3. At Bank · Processing"
+            value={summary?.in_bank_processing_count}
+            hint="Sent · waiting bank reply"
+            href="/invoices/status?stage=PAYMENT_PROCESSING"
+            tone="review"
+          />
+          <Stat
+            label="4. Paid by Bank"
+            value={summary?.bank_settled_count}
+            hint="Confirmed & settled"
+            href="/invoices/status?stage=SETTLED"
+            tone="pass"
+          />
+          <Stat
+            label="5. Stopped / Rejected"
+            value={summary?.blocked_or_review_count}
+            hint={
+              (summary?.bank_failed_count ?? 0) > 0
+                ? `${summary.bank_failed_count} bank rejected`
+                : "Needs fix or stopped"
+            }
+            href="/invoices/status?stage=NEEDS_ATTENTION"
+            tone="block"
+          />
+        </div>
+      </Section>
 
       {/* 2. Role-Segregated Tools */}
       <Section
@@ -221,7 +260,7 @@ export default function Overview() {
                   <th>Invoice</th>
                   <th>Seller</th>
                   <th>Amount</th>
-                  <th>Status</th>
+                  <th>Payment &amp; Bank Progress</th>
                   <th>Score</th>
                   <th>Tax Check</th>
                   <th>Location</th>
@@ -244,7 +283,18 @@ export default function Overview() {
                       <Money value={row.amount} />
                     </td>
                     <td>
-                      <Status value={row.stage} />
+                      <PaymentTracker
+                        compact
+                        input={{
+                          origin: row.origin,
+                          stage: row.stage,
+                          caseStatus: row.case_status,
+                          evaluationOutcome: row.evaluation_outcome,
+                          proposalState: row.proposal_state,
+                          paymentState: row.payment_state,
+                          providerReference: row.provider_reference,
+                        }}
+                      />
                     </td>
                     <td>
                       <QualityBadge score={row.quality_score} tier={row.quality_tier} />
@@ -273,11 +323,34 @@ export default function Overview() {
   );
 }
 
-function Stat({ label, value, href }: { label: string; value: number | string | undefined; href: string }) {
+function Stat({
+  label,
+  value,
+  hint,
+  href,
+  tone,
+}: {
+  label: string;
+  value: number | string | undefined;
+  hint?: string;
+  href: string;
+  tone?: "pass" | "review" | "block";
+}) {
+  const accentColor =
+    tone === "pass"
+      ? "var(--pass)"
+      : tone === "review"
+        ? "var(--review)"
+        : tone === "block"
+          ? "var(--block)"
+          : undefined;
   return (
     <Link href={href} className="stat-card">
       <div className="stat-card-label">{label}</div>
-      <div className="stat-card-value">{value ?? "\u2014"}</div>
+      <div className="stat-card-value" style={accentColor ? { color: accentColor } : undefined}>
+        {value ?? "\u2014"}
+      </div>
+      {hint ? <div className="text-xs muted mt-1">{hint}</div> : null}
     </Link>
   );
 }

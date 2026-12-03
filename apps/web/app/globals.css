@@ -537,6 +537,118 @@ tbody tr:last-child td {
   line-height: 1.15;
 }
 
+/* ── 5-step Bank & Payment Progress Tracker ────────────────────────── */
+.pipeline-track {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+@media (max-width: 767px) {
+  .pipeline-track {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pipeline-step {
+  position: relative;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.65rem 0.75rem;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.pipeline-step--done {
+  border-color: var(--pass);
+  background: color-mix(in srgb, var(--pass-bg) 55%, var(--surface));
+}
+
+.pipeline-step--active {
+  border-color: var(--review);
+  background: color-mix(in srgb, var(--review-bg) 65%, var(--surface));
+}
+
+.pipeline-step--blocked {
+  border-color: var(--block);
+  background: color-mix(in srgb, var(--block-bg) 65%, var(--surface));
+}
+
+.pipeline-step--upcoming {
+  opacity: 0.58;
+}
+
+.pipeline-step-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.pipeline-dot {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  border: 1.5px solid var(--border);
+  color: var(--muted);
+}
+
+.pipeline-step--done .pipeline-dot {
+  background: var(--pass);
+  border-color: var(--pass);
+  color: #fff;
+}
+
+.pipeline-step--active .pipeline-dot {
+  background: var(--review);
+  border-color: var(--review);
+  color: #fff;
+}
+
+.pipeline-step--blocked .pipeline-dot {
+  background: var(--block);
+  border-color: var(--block);
+  color: #fff;
+}
+
+.mini-track {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 130px;
+}
+
+.mini-seg {
+  height: 5px;
+  flex: 1;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.mini-seg--done {
+  background: var(--pass);
+}
+
+.mini-seg--active {
+  background: var(--review);
+}
+
+.mini-seg--blocked {
+  background: var(--block);
+}
+
 .sidebar-link {
   position: relative;
   display: flex;

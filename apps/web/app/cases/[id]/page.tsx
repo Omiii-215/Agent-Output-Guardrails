@@ -5,7 +5,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, API_URL, idempotencyKey } from "@/lib/api";
 import { canCommentOnCase } from "@/lib/access";
 import { useMe } from "@/components/Shell";
-import { ErrorNote, FieldGroup, Loading, Money, QualityBadge, Section, SimulationTag, Status } from "@/components/ui";
+import {
+  BankStatusBadge,
+  ErrorNote,
+  FieldGroup,
+  Loading,
+  Money,
+  PaymentTracker,
+  QualityBadge,
+  Section,
+  SimulationTag,
+  Status,
+} from "@/components/ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Detail = Record<string, any>;
@@ -45,8 +56,15 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
     queryKey: ["case", id],
     queryFn: () => api<Detail>(`/v1/cases/${id}`),
     refetchInterval: (q) => {
-      const s = q.state.data?.case?.status;
-      return s === "EVALUATING" || s === "EXTRACTING" || s === "ACTION_PENDING" ? 1500 : false;
+      const data = q.state.data;
+      const s = data?.case?.status;
+      const latestIntentState = data?.intents?.[0]?.execution?.state;
+      const inFlightBank = ["CREATED", "RESERVED", "SUBMITTING", "ACCEPTED", "UNKNOWN"].includes(
+        latestIntentState ?? "",
+      );
+      return s === "EVALUATING" || s === "EXTRACTING" || s === "ACTION_PENDING" || inFlightBank
+        ? 2000
+        : false;
     },
     refetchIntervalInBackground: true,
   });
@@ -54,25 +72,55 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["case", id] });
     qc.invalidateQueries({ queryKey: ["history", id] });
+    qc.invalidateQueries({ queryKey: ["invoices-status"] });
+    qc.invalidateQueries({ queryKey: ["invoices-status-overview"] });
   };
 
   if (detail.isLoading) return <Loading />;
   if (detail.error) return <ErrorNote error={detail.error} />;
   const d = detail.data!;
   const c = d.case;
+  const latestProposal = (d.proposals ?? [])[0];
+  const latestIntent = (d.intents ?? [])[0];
+  const progressInput = {
+    origin: "MAIN_DB",
+    caseStatus: c.status,
+    evaluationOutcome: d.evaluation?.outcome ?? c.outcome,
+    proposalState: latestProposal?.state ?? null,
+    paymentState: latestIntent?.execution?.state ?? null,
+    providerReference: latestIntent?.provider?.reference ?? null,
+  };
 
   return (
     <div className="space-y-6">
       <header className="space-y-2">
         <h1 className="page-title" style={{ fontSize: "2.1rem" }}>{c.title}</h1>
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Status value={c.status} />
+          {d.invoice ? <BankStatusBadge {...progressInput} /> : <Status value={c.status} />}
           {c.outcome ? <Status value={c.outcome} /> : null}
           {d.quality ? <QualityBadge score={d.quality.score} tier={d.quality.tier} /> : null}
           {d.gst ? <Status value={d.gst.status} /> : null}
+          {latestIntent?.provider?.reference ? (
+            <span className="stamp">Bank Ref: {latestIntent.provider.reference}</span>
+          ) : null}
           <span className="muted text-xs">Version {c.revision}</span>
         </div>
       </header>
+
+      {d.invoice ? (
+        <Section
+          step="Live Progress"
+          title="Payment & Bank Progress"
+          subtitle="See exactly where this invoice is right now — from arrival through bank confirmation."
+          actions={
+            latestIntent?.provider?.reference ? (
+              <span className="mono text-xs muted">Ref: {latestIntent.provider.reference}</span>
+            ) : null
+          }
+        >
+          <PaymentTracker input={progressInput} />
+        </Section>
+      ) : null}
 
       {d.quality || d.gst ? <QualityAndGstPanel quality={d.quality} gst={d.gst} /> : null}
       {d.invoice ? <InvoicePanel d={d} onChange={refresh} canWrite={can("case.write")} canEvaluate={can("evaluation.run")} /> : null}
@@ -522,21 +570,81 @@ function IntentView({ intent, canOperate, onChange }: { intent: any; canOperate:
     mutationFn: (state: string) => api(`/v1/simulator/intents/${intent.id}/advance`, { method: "POST", json: { state } }),
     onSuccess: () => setTimeout(onChange, 1200),
   });
+  const history: any[] = intent.provider?.history ?? [];
+  const resState: string | undefined = intent.reservation?.[0]?.state;
+  const budgetLabel =
+    resState === "HELD"
+      ? "Budget Reserved"
+      : resState === "COMMITTED"
+        ? "Spend Counted"
+        : resState === "RELEASED"
+          ? "Limit Released"
+          : null;
+  const kindLabel = (kind: string) =>
+    kind === "SUBMIT"
+      ? "Sent to bank"
+      : kind === "STATUS"
+        ? "Checked bank status"
+        : kind === "WEBHOOK"
+          ? "Bank update received"
+          : kind;
+
   return (
-    <div className="space-y-2 text-sm pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
+    <div className="space-y-2.5 text-sm pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="muted text-xs">Bank status:</span>
-        <Status value={intent.execution.state} />
-        {intent.execution.reason ? <span className="text-xs muted">{intent.execution.reason}</span> : null}
+        <BankStatusBadge
+          paymentState={intent.execution.state}
+          providerReference={intent.provider?.reference}
+        />
+        {budgetLabel ? <span className="stamp">{budgetLabel}</span> : null}
       </div>
+
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        <span>
+          <span className="muted">Bank Reference:</span>{" "}
+          <span className="mono">{intent.provider?.reference ?? "Waiting for bank reference..."}</span>
+        </span>
+        {intent.execution.reason ? (
+          <span className="muted">&middot; {intent.execution.reason}</span>
+        ) : null}
+      </div>
+
+      {history.length > 0 ? (
+        <div className="space-y-1 pt-1">
+          <div className="text-xs font-semibold muted">Bank Messages ({history.length})</div>
+          <ul className="space-y-1 text-xs">
+            {history.map((h, idx) => (
+              <li key={idx} className="flex flex-wrap items-center gap-1.5">
+                <span className="muted">{new Date(h.at).toLocaleTimeString()}</span>
+                <span>&middot;</span>
+                <strong>{kindLabel(h.kind)}</strong>
+                <span className="muted">({h.outcome.replaceAll(".", " ").replaceAll("_", " ")})</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {canOperate && intent.execution.state === "ACCEPTED" ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="muted text-xs">Test bank reply:</span>
-          <button className="btn btn-secondary text-xs" onClick={() => advance.mutate("SETTLED")}>
-            Mark as Paid
+        <div
+          className="flex flex-wrap items-center gap-2 pt-2 border-t"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
+          <span className="muted text-xs">Test bank reply (simulates real-time bank webhook):</span>
+          <button
+            className="btn btn-primary text-xs"
+            disabled={advance.isPending}
+            onClick={() => advance.mutate("SETTLED")}
+          >
+            Bank Confirms Paid
           </button>
-          <button className="btn btn-secondary text-xs" onClick={() => advance.mutate("FAILED")}>
-            Mark as Rejected
+          <button
+            className="btn btn-secondary text-xs"
+            disabled={advance.isPending}
+            onClick={() => advance.mutate("FAILED")}
+          >
+            Bank Rejects Payment
           </button>
         </div>
       ) : null}
