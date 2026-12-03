@@ -34,11 +34,13 @@ class Capability(StrEnum):
     PROPOSAL_CREATE = "proposal.create"
     INTENT_CREATE = "intent.create"
     ACTION_HALT = "action.halt"
+    RECON_READ = "reconciliation.read"
     RECON_IMPORT = "reconciliation.import"
     RECON_MATCH_APPROVE = "reconciliation.match_approve"
     INTAKE_READ = "intake.read"
     INTAKE_MANAGE = "intake.manage"
     INTAKE_ALLOW = "intake.allow"
+    POLICY_READ = "policy.read"
     POLICY_AUTHOR = "policy.author"
     POLICY_PUBLISH = "policy.publish"
     AUDIT_READ = "audit.read"
@@ -51,7 +53,6 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
     Role.ORG_ADMIN: frozenset(
         {
             Capability.INVOICE_STATUS_READ,
-            Capability.INTAKE_READ,
             Capability.MEMBER_MANAGE,
             Capability.OPERATIONS_READ,
             Capability.ACTION_HALT,
@@ -67,6 +68,7 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
             Capability.PROPOSAL_CREATE,
             Capability.INTENT_CREATE,
             Capability.ACTION_HALT,
+            Capability.RECON_READ,
             Capability.RECON_MATCH_APPROVE,
             Capability.INTAKE_READ,
             Capability.INTAKE_MANAGE,
@@ -84,10 +86,18 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
         }
     ),
     Role.POLICY_AUTHOR: frozenset(
-        {Capability.INVOICE_STATUS_READ, Capability.POLICY_AUTHOR, Capability.CASE_READ}
+        {
+            Capability.INVOICE_STATUS_READ,
+            Capability.POLICY_READ,
+            Capability.POLICY_AUTHOR,
+        }
     ),
     Role.POLICY_PUBLISHER: frozenset(
-        {Capability.INVOICE_STATUS_READ, Capability.POLICY_PUBLISH, Capability.CASE_READ}
+        {
+            Capability.INVOICE_STATUS_READ,
+            Capability.POLICY_READ,
+            Capability.POLICY_PUBLISH,
+        }
     ),
     Role.FINANCE_OPERATOR: frozenset(
         {
@@ -100,6 +110,7 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
             Capability.BENEFICIARY_VERIFY,
             Capability.PROPOSAL_CREATE,
             Capability.INTENT_CREATE,
+            Capability.RECON_READ,
             Capability.RECON_IMPORT,
             Capability.RECON_MATCH_APPROVE,
             Capability.INTAKE_READ,
@@ -112,6 +123,7 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
             Capability.INVOICE_STATUS_READ,
             Capability.CASE_READ,
             Capability.FINDING_RESOLVE,
+            Capability.POLICY_READ,
             Capability.AUDIT_READ,
             Capability.INTAKE_READ,
         }
@@ -120,6 +132,8 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
         {
             Capability.INVOICE_STATUS_READ,
             Capability.CASE_READ,
+            Capability.RECON_READ,
+            Capability.POLICY_READ,
             Capability.AUDIT_READ,
             Capability.AUDIT_EXPORT,
             Capability.INTAKE_READ,
@@ -137,6 +151,7 @@ SERVICE_SCOPES: frozenset[Capability] = frozenset(
         Capability.EVALUATION_RUN,
         Capability.PROPOSAL_CREATE,
         Capability.INTENT_CREATE,
+        Capability.RECON_READ,
         Capability.RECON_IMPORT,
         Capability.INTAKE_READ,
         Capability.INTAKE_MANAGE,

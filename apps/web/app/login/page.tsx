@@ -26,117 +26,105 @@ const PERSONA_DETAILS: Record<
   string,
   {
     role: string;
-    roleTag: string;
     tenant: string;
     canDo: string[];
-    restriction: string;
+    hidden: string;
   }
 > = {
   "operator@acme.test": {
     role: "Finance Operator",
-    roleTag: "finance_operator",
     tenant: "Acme Distributors",
     canDo: [
-      "View live invoice status, quality scores and GST verification across the org",
-      "Allow automatically collected invoices from the separated Intake DB",
-      "Upload/correct invoices and trigger automated verification & payout",
-      "Import bank and ledger records for reconciliation",
+      "Collect, sync, and approve invoices from the Incoming Inbox",
+      "Upload new invoice PDFs, fix extracted details, and run checks",
+      "Upload bank & ledger CSVs and match transactions",
+      "Track All Invoices, Quality & Tax, and the Work List",
     ],
-    restriction: "Can’t publish policies or manage org members",
+    hidden: "Hidden: Rules & Limits, Activity Log, Team & Safety, and report exports",
   },
   "manager@acme.test": {
     role: "Finance Manager",
-    roleTag: "manager",
     tenant: "Acme Distributors",
     canDo: [
-      "View live status, quality segregation & GST compliance of every invoice",
-      "Allow or reject collected invoices from the separated Intake DB",
-      "Resolve review findings, use emergency stop & export audit evidence",
-      "Oversee automated policy authorization without manual approval queues",
+      "Approve or reject invoices in the Incoming Inbox and clear review flags",
+      "Confirm bank matches and download matching & activity proof reports",
+      "Pause or resume payments and retry failed background tasks",
+      "Track All Invoices, Quality & Tax, Work List, and Activity Log",
     ],
-    restriction: "Can’t publish policy drafts (requires Policy Publisher)",
+    hidden: "Hidden: Add Invoice upload, CSV upload, Rules & Limits, and Team Member edits",
   },
   "user@acme.test": {
-    role: "Organization User",
-    roleTag: "user",
+    role: "Team Member (View Only)",
     tenant: "Acme Distributors",
     canDo: [
-      "View live status of every invoice across collection, verification & payment",
-      "Inspect quality scores, missing details & GST verification breakdown",
-      "Monitor separated Intake DB records and case history",
+      "Check the live status, quality score, and tax check of every invoice",
+      "View Incoming Inbox items and invoice timelines (read-only)",
     ],
-    restriction: "Read-only: can’t mutate invoices or trigger executions",
+    hidden: "View only: Work List, Add Invoice, Bank Matching, Rules, Activity Log, and Admin are hidden",
   },
   "auditor@acme.test": {
-    role: "Auditor",
-    roleTag: "auditor",
+    role: "Auditor (View & Export)",
     tenant: "Acme Distributors",
     canDo: [
-      "See every invoice’s live status, quality score, GST proof and history",
-      "Read the append-only audit log",
-      "Export sealed evidence packs",
+      "Read the permanent Activity Log and download proof packs",
+      "Inspect All Invoices, Work List, Rules, Inbox, and Bank Matching",
+      "Download bank-matching CSV reports",
     ],
-    restriction: "Read-only: can’t create or modify records",
+    hidden: "View only: cannot upload, edit, approve, or change any record",
   },
   "author@acme.test": {
-    role: "Policy Author",
-    roleTag: "policy_author",
+    role: "Rule Writer (Policy Author)",
     tenant: "Acme Distributors",
     canDo: [
-      "View live invoice statuses and quality/GST metrics",
-      "Write and validate automated policy & spend-limit rules",
+      "Write, edit, test, and validate automatic check rules and spend limits",
+      "View live invoice scores, tax results, and System Features",
     ],
-    restriction: "Can’t publish rules directly (Policy Publisher publishes)",
+    hidden: "Hidden: Incoming Inbox, Work List, Add Invoice, Invoice Details, Bank Matching, Activity Log, Admin, and Publishing",
   },
   "publisher@acme.test": {
-    role: "Policy Publisher",
-    roleTag: "policy_publisher",
+    role: "Rule Publisher (Policy Publisher)",
     tenant: "Acme Distributors",
     canDo: [
-      "View live invoice statuses and quality/GST metrics",
-      "Publish validated automation & GST/quality policy versions",
+      "Review tested rule drafts and publish them live (two-person safety)",
+      "View live invoice scores, tax results, and System Features",
     ],
-    restriction: "Can’t author the drafts they publish (four-eyes)",
+    hidden: "Hidden: Writing rules, Incoming Inbox, Work List, Add Invoice, Invoice Details, Bank Matching, Activity Log, and Admin",
   },
   "admin@acme.test": {
-    role: "Organization Admin",
-    roleTag: "org_admin",
+    role: "Workspace Admin",
     tenant: "Acme Distributors",
     canDo: [
-      "View live organization-wide invoice status board",
-      "Manage members, roles and operational job queues",
-      "Activate the emergency stop on automated payments",
+      "Add or remove team members, assign roles, and create app keys",
+      "Turn on/off the emergency payment pause and retry failed tasks",
+      "View company-wide invoice metrics and System Features",
     ],
-    restriction: "Can’t modify invoices or author policies",
+    hidden: "Hidden: Incoming Inbox, Work List, Add Invoice, Invoice Details, Bank Matching, Rules, and Activity Log",
   },
   "operator@globex.test": {
     role: "Finance Operator",
-    roleTag: "finance_operator",
-    tenant: "Globex Wholesale (second tenant)",
+    tenant: "Globex Wholesale (Company 2)",
     canDo: [
-      "Works exclusively on Globex’s separated intake DB and core invoices",
-      "Full automated verification, GST checks and simulated payout",
+      "Full operator tools for Globex Wholesale only",
+      "Completely separated from Acme Distributors data",
     ],
-    restriction: "Tenant-isolated: can’t see Acme Distributors data",
+    hidden: "Cannot see any Acme Distributors invoices, rules, or team data",
   },
   "manager@globex.test": {
     role: "Finance Manager",
-    roleTag: "manager",
-    tenant: "Globex Wholesale (second tenant)",
+    tenant: "Globex Wholesale (Company 2)",
     canDo: [
-      "View Globex invoice status, quality tiers & GST verification",
-      "Allow collected Globex invoices into automated verification",
+      "Full manager tools for Globex Wholesale only",
+      "Approve Globex inbox invoices and monitor Globex status",
     ],
-    restriction: "Tenant-isolated: can’t see Acme Distributors data",
+    hidden: "Cannot see any Acme Distributors data",
   },
   "user@globex.test": {
-    role: "Organization User",
-    roleTag: "user",
-    tenant: "Globex Wholesale (second tenant)",
+    role: "Team Member (View Only)",
+    tenant: "Globex Wholesale (Company 2)",
     canDo: [
-      "Read-only live visibility into Globex invoice status and quality scores",
+      "Read-only live view of Globex Wholesale invoices and scores",
     ],
-    restriction: "Tenant-isolated and read-only",
+    hidden: "View-only and completely separated from Acme Distributors",
   },
 };
 
@@ -183,7 +171,7 @@ function LoginForm() {
     try {
       setSession({ subject, organizationId: null });
       const me = await api<Me>("/v1/me");
-      if (me.memberships.length === 0) throw new Error("This identity has no active membership.");
+      if (me.memberships.length === 0) throw new Error("This account does not belong to any company.");
       setSession({ subject, organizationId: me.memberships[0].organization_id });
       router.push("/");
     } catch (err) {
@@ -206,7 +194,7 @@ function LoginForm() {
               <span className="wordmark" style={{ fontSize: "1.6rem" }}>
                 FIN<span>GUARD</span>
               </span>
-              <span className="stamp">Automated Control</span>
+              <span className="stamp">Simple &amp; Safe</span>
             </div>
 
             <div className="space-y-3 max-w-2xl">
@@ -219,50 +207,50 @@ function LoginForm() {
                   color: "var(--text)",
                 }}
               >
-                Automated invoice intake,{" "}
+                Check every invoice,{" "}
                 <span className="block" style={{ color: "var(--accent)" }}>
-                  GST verification &amp; reliable payout.
+                  verify tax &amp; pay safely.
                 </span>
               </h1>
               <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)", fontSize: "0.95rem" }}>
-                Invoices are collected automatically into a separated intake database. Once allowed, FinGuard scores quality and missing context, validates GSTIN &amp; tax splits, and runs deterministic automated authorization with zero human-approver bottlenecks.
+                New invoices land in a separate Incoming Inbox first. Once approved, FinGuard grades completeness, checks GST numbers and tax math, enforces your spending limits, and prepares safe test payments.
               </p>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3 pt-2">
               <div className="card space-y-2 p-4" style={{ background: "var(--surface)" }}>
                 <div className="text-xs uppercase tracking-wider" style={{ color: "var(--accent-text)" }}>
-                  Pillar 1
+                  Step 1
                 </div>
                 <h2 className="section-title" style={{ fontSize: "1.05rem" }}>
-                  Separated Intake DB
+                  Incoming Inbox
                 </h2>
                 <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
-                  Invoices are automatically collected &amp; updated in an isolated staging database until allowed for verification.
+                  Collects invoices into a separate holding area first so bad bills never enter your main books.
                 </p>
               </div>
 
               <div className="card space-y-2 p-4" style={{ background: "var(--surface)" }}>
                 <div className="text-xs uppercase tracking-wider" style={{ color: "var(--accent-text)" }}>
-                  Pillar 2
+                  Step 2
                 </div>
                 <h2 className="section-title" style={{ fontSize: "1.05rem" }}>
-                  Quality &amp; GST Engine
+                  Score &amp; Tax Check
                 </h2>
                 <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
-                  Scores every invoice 0&ndash;100, lists missing context, segregates into tiers A&ndash;D, and checks GSTIN checksums &amp; CGST/SGST/IGST math.
+                  Gives every invoice a 0–100 grade (A–D), lists missing info, and verifies GST numbers and tax math.
                 </p>
               </div>
 
               <div className="card space-y-2 p-4" style={{ background: "var(--surface)" }}>
                 <div className="text-xs uppercase tracking-wider" style={{ color: "var(--accent-text)" }}>
-                  Pillar 3
+                  Step 3
                 </div>
                 <h2 className="section-title" style={{ fontSize: "1.05rem" }}>
-                  Fully Automated Control
+                  Role-Based Control
                 </h2>
                 <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
-                  No human approvers needed. Verified invoices auto-authorize via SHA-256 digests, atomic spend limits, and universal live status tracking.
+                  Every role sees only its own tools. Clean invoices auto-approve under your company&rsquo;s rules.
                 </p>
               </div>
             </div>
@@ -277,12 +265,12 @@ function LoginForm() {
                 className="inline-block w-2 h-2 rounded-full"
                 style={{ background: "var(--pass)", boxShadow: "0 0 0 3px var(--pass-bg)" }}
               />
-              Visible to all operators, users &amp; managers
+              Live status for everyone
             </span>
             <span>&bull;</span>
-            <span>Separated intake DB</span>
+            <span>Separate inbox</span>
             <span>&bull;</span>
-            <span>Automated authorization</span>
+            <span>Strict role separation</span>
           </div>
         </section>
 
@@ -296,17 +284,17 @@ function LoginForm() {
             </span>
             <div>
               <h2 className="page-title" style={{ fontSize: "2.1rem" }}>
-                Sign in to workspace
+                Sign in
               </h2>
               <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)", lineHeight: "1.5" }}>
-                Pick an operator, manager, user, auditor, policy owner, or admin persona. Every role sees live invoice statuses.
+                Choose a role to see how each person gets only the screens and actions meant for their job.
               </p>
             </div>
 
             <form onSubmit={signIn} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium uppercase tracking-wider" style={{ color: "var(--muted)" }} htmlFor="persona">
-                  Sign in as
+                  Choose a role
                 </label>
                 <select
                   id="persona"
@@ -317,22 +305,17 @@ function LoginForm() {
                 >
                   {PERSONAS.map((p) => (
                     <option key={p.subject} value={p.subject}>
-                      {p.label} &mdash; {p.subject}
+                      {p.label}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {selectedDetails && (
+              {selectedDetails ? (
                 <div className="card p-4 space-y-3" style={{ background: "var(--surface)", border: "1px solid var(--border)" }}>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-xs font-semibold" style={{ color: "var(--text)" }}>
-                        {selectedDetails.role}
-                      </div>
-                      <div className="mono text-xs" style={{ color: "var(--muted)", fontSize: "0.72rem" }}>
-                        {selectedDetails.roleTag}
-                      </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-sm font-semibold" style={{ color: "var(--text)" }}>
+                      {selectedDetails.role}
                     </div>
                     <span
                       className="text-xs px-2 py-0.5 rounded"
@@ -349,7 +332,7 @@ function LoginForm() {
 
                   <div className="space-y-1.5 pt-1">
                     <div className="text-xs font-medium uppercase tracking-wider" style={{ color: "var(--muted)", fontSize: "0.72rem" }}>
-                      Can do
+                      Included tools
                     </div>
                     <ul className="space-y-1 text-xs" style={{ color: "var(--text-secondary)" }}>
                       {selectedDetails.canDo.map((item, idx) => (
@@ -365,21 +348,21 @@ function LoginForm() {
 
                   <div className="pt-2 border-t text-xs flex items-start gap-1.5" style={{ borderColor: "var(--border-subtle)", color: "var(--review)" }}>
                     <span className="flex-shrink-0 font-bold">&bull;</span>
-                    <span>{selectedDetails.restriction}</span>
+                    <span>{selectedDetails.hidden}</span>
                   </div>
                 </div>
-              )}
+              ) : null}
 
               <ErrorNote error={error} />
 
               <button type="submit" className="btn btn-primary w-full py-2.5 font-medium" disabled={loading}>
-                {loading ? "Signing in\u2026" : "Continue to workspace"}
+                {loading ? "Signing in\u2026" : "Enter workspace"}
               </button>
             </form>
 
-            <div className="pt-2 space-y-3">
+            <div className="pt-2">
               <Link href="/how-it-works" className="btn btn-secondary w-full block text-center py-2 text-xs" style={{ textDecoration: "none" }}>
-                How automated FinGuard works &amp; roles guide &rarr;
+                See how it works &amp; role guide &rarr;
               </Link>
             </div>
           </div>
@@ -391,7 +374,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading workspace...</div>}>
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
       <LoginForm />
     </Suspense>
   );

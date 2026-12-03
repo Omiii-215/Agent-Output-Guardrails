@@ -75,7 +75,7 @@ def rule_catalog(module: str | None = None):
 
 @router.get("/policies", response_model=list[PolicyOut])
 def list_policies(
-    actor: Actor = Depends(require(Capability.CASE_READ)), rt: Runtime = Depends(get_runtime)
+    actor: Actor = Depends(require(Capability.POLICY_READ)), rt: Runtime = Depends(get_runtime)
 ):
     with tenant_tx(rt.db, actor) as tx:
         rows = tx.scalars(
@@ -87,7 +87,7 @@ def list_policies(
 @router.get("/policies/{policy_id}", response_model=PolicyOut)
 def get_policy(
     policy_id: uuid.UUID,
-    actor: Actor = Depends(require(Capability.CASE_READ)),
+    actor: Actor = Depends(require(Capability.POLICY_READ)),
     rt: Runtime = Depends(get_runtime),
 ):
     with tenant_tx(rt.db, actor) as tx:

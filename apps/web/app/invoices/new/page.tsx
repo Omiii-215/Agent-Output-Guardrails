@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, idempotencyKey, uploadFile } from "@/lib/api";
-import { ErrorNote, QualityBadge, Section, Status } from "@/components/ui";
+import { ErrorNote, FieldGroup, QualityBadge, Section, Status } from "@/components/ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Vendor = { id: string; name: string; tax_id: string | null; beneficiary: { verification_status: string; account_masked: string } | null };
@@ -51,7 +51,7 @@ export default function NewInvoice() {
       let documentId: string | null = null;
       if (file) {
         const doc = await uploadFile(file);
-        if (doc.status !== "CLEAN") throw new Error(`Upload rejected: ${doc.rejection_reason}`);
+        if (doc.status !== "CLEAN") throw new Error(`File blocked by safety scan: ${doc.rejection_reason}`);
         documentId = doc.id;
       }
       const filled = Object.fromEntries(Object.entries(fields).filter(([, v]) => v));
@@ -74,8 +74,8 @@ export default function NewInvoice() {
   });
 
   const field = (name: string, label: string, placeholder = "") => (
-    <label className="text-sm">
-      {label}
+    <label className="text-xs font-medium space-y-1">
+      <span>{label}</span>
       <input
         value={fields[name] ?? ""}
         placeholder={placeholder}
@@ -85,89 +85,138 @@ export default function NewInvoice() {
   );
 
   return (
-    <div className="space-y-4">
-      <h1 className="page-title">New invoice</h1>
+    <div className="space-y-6">
+      <div>
+        <h1 className="page-title">Add Invoice</h1>
+        <p className="page-description mt-1">
+          Upload a PDF bill (we can read it automatically) or type the details below to check quality, verify tax, and submit.
+        </p>
+      </div>
+
       <form
-        className="space-y-4"
+        className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate();
         }}
       >
-        <Section title="Vendor and source">
-          <label className="block text-sm">
-            Vendor
-            <select
-              required
-              value={vendorId}
-              onChange={(e) => {
-                const vid = e.target.value;
-                setVendorId(vid);
-                const v = vendors.data?.find((x) => x.id === vid);
-                if (v?.tax_id) setFields((prev) => ({ ...prev, supplier_gstin: v.tax_id! }));
-              }}
-            >
-              <option value="">Choose&hellip;</option>
-              {(vendors.data ?? []).map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name} {v.tax_id ? `· GSTIN ${v.tax_id}` : ""} {v.beneficiary ? `· ${v.beneficiary.account_masked}` : "· no payee"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm">
-            Invoice document (PDF / text)
-            <input type="file" accept="application/pdf,text/plain" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={autoEvaluate}
-              onChange={(e) => setAutoEvaluate(e.target.checked)}
-              style={{ width: "auto" }}
-            />
-            Run automated Quality, GST &amp; Policy verification + auto-authorization immediately
-          </label>
-          {selectedVendor ? (
-            <p className="text-sm">
-              Payee status:{" "}
-              <Status value={selectedVendor.beneficiary?.verification_status ?? "UNVERIFIED"} />
-            </p>
-          ) : null}
-        </Section>
+        <Section
+          step="Step 1"
+          title="Seller & Invoice File"
+          subtitle="Pick who sent the bill and attach the PDF or text file."
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="text-xs font-medium space-y-1">
+              <span>Seller (required)</span>
+              <select
+                required
+                value={vendorId}
+                onChange={(e) => {
+                  const vid = e.target.value;
+                  setVendorId(vid);
+                  const v = vendors.data?.find((x) => x.id === vid);
+                  if (v?.tax_id) setFields((prev) => ({ ...prev, supplier_gstin: v.tax_id! }));
+                }}
+              >
+                <option value="">Select a seller&hellip;</option>
+                {(vendors.data ?? []).map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name} {v.beneficiary ? `(${v.beneficiary.account_masked})` : "(no bank account)"}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-        <Section title="Invoice, GST &amp; Taxation Fields">
-          <div className="grid gap-3 sm:grid-cols-3">
-            {field("invoice_number", "Invoice number", "INV-2026-101")}
-            {field("invoice_date", "Invoice date", "YYYY-MM-DD")}
-            {field("due_date", "Due date", "YYYY-MM-DD")}
-            {field("currency", "Currency", "INR")}
-            {field("po_number", "PO number", "PO-2026-101")}
-            {field("supplier_gstin", "Supplier GSTIN (15 chars)", "27AABCS1429B1ZU")}
-            {field("buyer_gstin", "Buyer GSTIN", "27AAACA1234E1ZC")}
-            {field("place_of_supply", "Place of Supply", "27-Maharashtra")}
-            {field("subtotal", "Taxable Subtotal", "5000.00")}
-            {field("cgst", "CGST (intra-state)", "450.00")}
-            {field("sgst", "SGST (intra-state)", "450.00")}
-            {field("igst", "IGST (inter-state)", "0.00")}
-            {field("tax", "Total Tax", "900.00")}
-            {field("total", "Grand Total", "5900.00")}
+            <label className="text-xs font-medium space-y-1">
+              <span>Attach Invoice File (PDF or text)</span>
+              <input type="file" accept="application/pdf,text/plain" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              <span className="block muted">Tip: Leave &ldquo;Final Total&rdquo; blank to auto-read fields from the PDF.</span>
+            </label>
           </div>
 
-          <div className="space-y-2 pt-2">
-            <div className="text-sm font-medium">Line items (include specific descriptions &amp; HSN/SAC for Tier A quality)</div>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={autoEvaluate}
+                onChange={(e) => setAutoEvaluate(e.target.checked)}
+                style={{ width: "auto" }}
+              />
+              Run quality, tax, and rule checks automatically after saving
+            </label>
+            {selectedVendor ? (
+              <div className="text-xs flex items-center gap-2">
+                <span className="muted">Bank account status:</span>
+                <Status value={selectedVendor.beneficiary?.verification_status ?? "UNVERIFIED"} />
+              </div>
+            ) : null}
+          </div>
+        </Section>
+
+        <Section
+          step="Step 2"
+          title="Invoice Details & Tax"
+          subtitle="Fill in the details (or leave Final Total empty when uploading a PDF for auto-reading)."
+        >
+          <FieldGroup title="Basic Info" hint="Bill number, dates, and order reference">
+            <div className="grid gap-3 sm:grid-cols-3">
+              {field("invoice_number", "Invoice Number", "INV-2026-101")}
+              {field("invoice_date", "Invoice Date", "YYYY-MM-DD")}
+              {field("due_date", "Payment Due Date", "YYYY-MM-DD")}
+              {field("po_number", "Purchase Order (PO)", "PO-2026-101")}
+              {field("currency", "Currency", "INR")}
+            </div>
+          </FieldGroup>
+
+          <FieldGroup title="Tax & GST Info" hint="Seller & buyer GST numbers and state">
+            <div className="grid gap-3 sm:grid-cols-3">
+              {field("supplier_gstin", "Seller GST Number (15 chars)", "27AABCS1429B1ZU")}
+              {field("buyer_gstin", "Your GST Number (15 chars)", "27AAACA1234E1ZC")}
+              {field("place_of_supply", "State / Place of Supply", "27-Maharashtra")}
+            </div>
+          </FieldGroup>
+
+          <FieldGroup title="Amounts" hint="Before tax, tax split, and final total">
+            <div className="grid gap-3 sm:grid-cols-3">
+              {field("subtotal", "Amount Before Tax", "5000.00")}
+              {field("cgst", "CGST (same state)", "450.00")}
+              {field("sgst", "SGST (same state)", "450.00")}
+              {field("igst", "IGST (other state)", "0.00")}
+              {field("tax", "Total Tax", "900.00")}
+              {field("total", "Final Total", "5900.00")}
+            </div>
+          </FieldGroup>
+        </Section>
+
+        <Section
+          step="Step 3"
+          title="Line Items & Quick Check"
+          subtitle="List each product or service on the bill. You can test the score and tax math before submitting."
+        >
+          <div className="space-y-2">
+            <div className="hidden sm:grid sm:grid-cols-5 gap-2 text-xs muted font-medium">
+              <span>Item Description</span>
+              <span>HSN / SAC Code</span>
+              <span>Quantity</span>
+              <span>Unit Price</span>
+              <span>Tax Rate (0.18 = 18%)</span>
+            </div>
             {lines.map((l, i) => (
               <div key={i} className="grid gap-2 sm:grid-cols-5">
                 {(["description", "hsn_sac", "quantity", "unit_price", "tax_rate"] as const).map((k) => (
                   <input
                     key={k}
-                    aria-label={`Line ${i + 1} ${k}`}
+                    aria-label={`Item ${i + 1} ${k}`}
                     placeholder={
-                      k === "tax_rate"
-                        ? "0.18"
+                      k === "description"
+                        ? "e.g. Steel bolts"
                         : k === "hsn_sac"
-                        ? "HSN/SAC (e.g. 7308)"
-                        : k.replace("_", " ")
+                        ? "e.g. 7308"
+                        : k === "quantity"
+                        ? "Qty"
+                        : k === "unit_price"
+                        ? "Price"
+                        : "0.18"
                     }
                     value={l[k]}
                     onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)))}
@@ -175,67 +224,70 @@ export default function NewInvoice() {
                 ))}
               </div>
             ))}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 pt-2">
               <button
                 type="button"
-                className="btn text-sm"
+                className="btn text-xs"
                 onClick={() => setLines([...lines, { description: "", hsn_sac: "", quantity: "1", unit_price: "", tax_rate: "0.18" }])}
               >
-                Add line
+                + Add another item
               </button>
               <button
                 type="button"
-                className="btn btn-secondary text-sm"
+                className="btn btn-secondary text-xs"
                 onClick={() => previewMut.mutate()}
                 disabled={previewMut.isPending}
               >
-                {previewMut.isPending ? "Scoring\u2026" : "Preview Quality Score & GST Check"}
+                {previewMut.isPending ? "Checking\u2026" : "Test Score & Tax Before Saving"}
               </button>
             </div>
           </div>
-        </Section>
 
-        {preview ? (
-          <Section
-            title="Live Quality &amp; GST Pre-Check"
-            actions={
-              <div className="flex gap-2">
-                <QualityBadge score={preview.quality.score} tier={preview.quality.tier} />
-                <Status value={preview.gst.status} />
+          {preview ? (
+            <div className="field-group mt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="field-group-title">Quick Check Result</span>
+                <div className="flex gap-2">
+                  <QualityBadge score={preview.quality.score} tier={preview.quality.tier} />
+                  <Status value={preview.gst.status} />
+                </div>
               </div>
-            }
-          >
-            <p className="text-xs muted">{preview.quality.summary}</p>
-            <div className="grid gap-3 lg:grid-cols-2 text-xs">
-              <div>
-                <div className="font-semibold uppercase muted mb-1">Missing / Deficient ({preview.quality.missing_count})</div>
-                <ul className="space-y-1">
-                  {preview.quality.missing_details.map((m: any, i: number) => (
-                    <li key={i}>
-                      <span className="mono font-semibold">{m.field}</span> (-{m.points_lost} pts): {m.message}
-                    </li>
-                  ))}
-                  {preview.quality.missing_count === 0 ? <li style={{ color: "var(--pass)" }}>Complete!</li> : null}
-                </ul>
-              </div>
-              <div>
-                <div className="font-semibold uppercase muted mb-1">GST &amp; Tax Checks</div>
-                <ul className="space-y-1">
-                  {preview.gst.checks.map((c: any, i: number) => (
-                    <li key={i}>
-                      <Status value={c.status} /> <strong>{c.label}:</strong> {c.detail}
-                    </li>
-                  ))}
-                </ul>
+              <div className="grid gap-4 lg:grid-cols-2 text-xs">
+                <div>
+                  <div className="font-semibold muted mb-1">Missing Info ({preview.quality.missing_count})</div>
+                  <ul className="space-y-1">
+                    {preview.quality.missing_details.map((m: any, i: number) => (
+                      <li key={i}>
+                        <strong>{m.field.replaceAll("_", " ")}</strong> (-{m.points_lost} pts): {m.message}
+                      </li>
+                    ))}
+                    {preview.quality.missing_count === 0 ? (
+                      <li style={{ color: "var(--pass)" }}>Everything looks complete.</li>
+                    ) : null}
+                  </ul>
+                </div>
+                <div>
+                  <div className="font-semibold muted mb-1">Tax Checks</div>
+                  <ul className="space-y-1">
+                    {preview.gst.checks.map((c: any, i: number) => (
+                      <li key={i}>
+                        <Status value={c.status} /> <strong>{c.label}:</strong> {c.detail}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             </div>
-          </Section>
-        ) : null}
+          ) : null}
+        </Section>
 
         <ErrorNote error={create.error ?? previewMut.error} />
-        <button className="btn btn-primary" disabled={!vendorId || create.isPending}>
-          {create.isPending ? "Submitting\u2026" : "Submit invoice for automated verification"}
-        </button>
+
+        <div className="flex flex-wrap gap-2">
+          <button className="btn btn-primary" disabled={!vendorId || create.isPending}>
+            {create.isPending ? "Saving\u2026" : "Save & Check Invoice"}
+          </button>
+        </div>
       </form>
     </div>
   );

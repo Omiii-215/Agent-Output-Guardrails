@@ -6,7 +6,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.api.deps import get_runtime, require, tenant_tx
+from apps.api.deps import get_runtime, require, require_any, tenant_tx
 from backend.cases import detail
 from backend.cases import service as cases
 from backend.cases.models import Case, CaseComment
@@ -142,7 +142,13 @@ def list_comments(
 def add_comment(
     case_id: uuid.UUID,
     body: CommentIn,
-    actor: Actor = Depends(require(Capability.CASE_READ)),
+    actor: Actor = Depends(
+        require_any(
+            Capability.CASE_WRITE,
+            Capability.FINDING_RESOLVE,
+            Capability.RECON_MATCH_APPROVE,
+        )
+    ),
     rt: Runtime = Depends(get_runtime),
 ):
     with tenant_tx(rt.db, actor) as tx:

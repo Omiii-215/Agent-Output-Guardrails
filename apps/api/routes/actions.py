@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 
-from apps.api.deps import get_runtime, require, tenant_tx
+from apps.api.deps import get_runtime, require, require_any, tenant_tx
 from backend.actions import execution, proposals
 from backend.actions.handlers import proposal_view
 from backend.actions.models import ActionIntent, ActionProposal, WebhookReceipt
@@ -98,7 +98,10 @@ def get_proposal(
 
 @router.get("/actions/controls")
 def get_controls(
-    actor: Actor = Depends(require(Capability.CASE_READ)), rt: Runtime = Depends(get_runtime)
+    actor: Actor = Depends(
+        require_any(Capability.CASE_READ, Capability.ACTION_HALT, Capability.OPERATIONS_READ)
+    ),
+    rt: Runtime = Depends(get_runtime),
 ):
     with tenant_tx(rt.db, actor) as tx:
         control = proposals.control_for(tx)
@@ -213,7 +216,7 @@ async def simulator_webhook(request: Request, rt: Runtime = Depends(get_runtime)
 def advance_simulated_transfer(
     intent_id: uuid.UUID,
     body: AdvanceIn,
-    actor: Actor = Depends(require(Capability.CASE_READ)),
+    actor: Actor = Depends(require(Capability.INTENT_CREATE)),
     rt: Runtime = Depends(get_runtime),
 ):
     """Development console: make the simulated provider settle/fail/reverse a transfer

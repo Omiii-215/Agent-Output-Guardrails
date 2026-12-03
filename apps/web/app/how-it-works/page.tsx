@@ -8,121 +8,118 @@ export default function HowItWorks() {
 
   return (
     <div className="space-y-8">
-      {session && (
+      {session ? (
         <div>
           <Link
             href="/"
             className="btn btn-secondary text-xs inline-flex items-center gap-1.5"
             style={{ textDecoration: "none" }}
           >
-            &larr; Back to overview
+            &larr; Back to Home
           </Link>
         </div>
-      )}
+      ) : null}
       <header>
-        <h1 className="page-title">How FinGuard works</h1>
+        <h1 className="page-title">How FinGuard Works</h1>
         <p className="page-description mt-2">
-          FinGuard automatically collects invoices into a physically separated staging database, scores invoice quality and
-          missing context, verifies Indian GST and tax math, provides live status visibility to every operator, user, and
-          manager, and executes deterministic automated payment authorization with zero human-approver bottlenecks.
+          A simple, step-by-step system that collects incoming invoices safely, checks their quality and tax math, and enforces strict separation between team roles.
         </p>
       </header>
 
       <section className="space-y-4">
-        <h2 className="section-title">The automated workflow, step by step</h2>
+        <h2 className="section-title">The 6 simple steps</h2>
         <ol className="space-y-3">
           <Step
             number={1}
-            title="Automatic collection into a separated intake database"
-            description="Watch folders, vendor portal feeds, and API webhooks automatically collect new invoices and detect updates to existing invoices inside an isolated staging database (finguard_intake.sqlite3) without touching the core ledger."
+            title="Invoices arrive in a separate Incoming Inbox"
+            description="Files from watch folders, vendor feeds, or webhooks land in a separate inbox first. Updates to an existing invoice automatically refresh the inbox record without touching your main books."
           />
           <Step
             number={2}
-            title="Allowance gate into core verification"
-            description="An operator or manager reviews the pre-screened intake records and clicks Allow. Only allowed invoices enter the core database, create versioned evidence records, and kick off verification."
+            title="An Operator or Manager approves them to enter"
+            description="Only after someone approves an inbox item does it move into your main invoice list for full checks."
           />
           <Step
             number={3}
-            title="Invoice quality scoring & tier segregation (Tiers A–D)"
-            description="Every invoice is deterministically scored 0–100 across 5 dimensions (Core Identity, Financial Breakdown, Line Specificity, GST Compliance, Evidence), segregated into EXCELLENT / GOOD / FAIR / POOR, with a detailed list of every missing item."
+            title="Every invoice gets a 0–100 Quality Grade (A–D)"
+            description="FinGuard checks basic info, totals, item details, tax fields, and attached files — and lists anything missing in plain English."
           />
           <Step
             number={4}
-            title="GST & taxation verification"
-            description="FinGuard validates 15-character Indian GSTIN syntax, state codes, PAN structure, and mod-36 checksums; checks official GST slabs (0–28%); verifies subtotal + tax = total arithmetic; and enforces intra-state CGST+SGST vs inter-state IGST splits."
+            title="Automatic GST & tax math checks"
+            description="Checks 15-character GST numbers, verifies tax slabs, confirms subtotal + tax = final total, and checks CGST+SGST vs. IGST based on buyer and seller states."
           />
           <Step
             number={5}
-            title="Fully automated policy authorization (no human approver)"
-            description="When an invoice passes all deterministic policy, GST, quality, duplicate, and payee checks, FinGuard freezes a canonical SHA-256 payment payload, runs preflight against daily spend limits and emergency-stop controls, marks it AUTO_APPROVED, and executes automatically."
+            title="Automatic approval under your company rules"
+            description="Invoices that pass every check and stay inside your spending limits are approved and sent in test mode automatically — bad or duplicate bills are stopped."
           />
           <Step
             number={6}
-            title="Universal invoice status visibility & audit export"
-            description="Every operator, user, manager, admin, and auditor can track live invoice statuses on the Invoice Status Board. All steps are written to an append-only audit trail exportable as a sealed JSON bundle."
+            title="Live status & tamper-proof activity log"
+            description="Everyone can see live invoice status, while Auditors and Managers can download a sealed proof pack at any time."
           />
         </ol>
       </section>
 
       <section className="space-y-4">
-        <h2 className="section-title">Roles and capabilities</h2>
+        <h2 className="section-title">Who sees what (Role Separation)</h2>
         <p className="page-description">
-          Human approvers have been removed. Every role in an organization has live read access to the Invoice Status Board and Quality/GST analytics.
+          Every role only sees the menus, pages, and buttons needed for its own work.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <RoleCard
             title="Finance Operator"
-            tag="finance_operator"
             items={[
-              "View live invoice status, quality scores & GST verification",
-              "Sync intake sources and allow collected invoices into processing",
-              "Upload or correct invoice records and import reconciliation files",
-              "Trigger automated verification and execution",
+              "Incoming Inbox (sync, send, approve/reject) & Add Invoice",
+              "Work List & Invoice Details (fix fields, run checks, send payments)",
+              "Bank Matching (upload CSVs & confirm matches)",
             ]}
           />
           <RoleCard
             title="Finance Manager"
-            tag="manager"
             items={[
-              "Organization-wide invoice status, quality segregation & GST analytics",
-              "Allow or reject invoices from the separated intake database",
-              "Resolve review findings, activate emergency stop & export audit packs",
+              "Approve inbox invoices, clear review flags, and confirm bank matches",
+              "View Activity Log & download proof/matching reports",
+              "Turn on/off the emergency payment pause and monitor tasks",
             ]}
           />
           <RoleCard
-            title="Standard User"
-            tag="user"
+            title="Team Member (View Only)"
             items={[
-              "Live visibility into every invoice’s status across Intake DB and Core DB",
-              "Inspect quality scores, missing details, and GST verification checks",
-              "Read-only access to cases and comments",
+              "View All Invoices, Quality & Tax, Incoming Inbox, and Invoice Details",
+              "Zero edit, upload, or payment buttons",
             ]}
           />
           <RoleCard
-            title="Auditor"
-            tag="auditor"
+            title="Auditor (View & Export)"
             items={[
-              "View live invoice statuses and full case history",
-              "Read append-only audit logs and export sealed evidence packs",
-              "Read-only: cannot modify records",
+              "Read the Activity Log and download sealed proof packs",
+              "View invoices, rules, and bank matches (plus CSV export) — zero edits",
             ]}
           />
           <RoleCard
-            title="Policy Author & Publisher"
-            tag="policy_author / policy_publisher"
+            title="Rule Writer (Policy Author)"
             items={[
-              "Author, regression-test, and publish deterministic quality, GST, and spend-limit policies",
-              "Four-eyes separation between authoring and publishing policy versions",
-              "View live invoice statuses",
+              "Write, validate, and test automatic rules and spend limits",
+              "View live invoice scores, tax checks, and System Features",
+              "Cannot publish rules or touch inbox, uploads, cases, or bank matching",
             ]}
           />
           <RoleCard
-            title="Organization Admin"
-            tag="org_admin"
+            title="Rule Publisher (Policy Publisher)"
             items={[
-              "View organization-wide invoice status board",
-              "Manage members, roles, service accounts, and job queues",
-              "Activate emergency stop on automated executions",
+              "Review tested rule drafts and turn them live (two-person safety)",
+              "View live invoice scores, tax checks, and System Features",
+              "Cannot write rules or touch inbox, uploads, cases, or bank matching",
+            ]}
+          />
+          <RoleCard
+            title="Workspace Admin"
+            items={[
+              "Manage team members, roles, app keys, background tasks & Emergency Pause",
+              "View company-wide invoice scores and System Features",
+              "Cannot edit invoices, rules, bank matches, or audit records",
             ]}
           />
         </div>
@@ -148,13 +145,10 @@ function Step({ number, title, description }: { number: number; title: string; d
   );
 }
 
-function RoleCard({ title, tag, items }: { title: string; tag: string; items: string[] }) {
+function RoleCard({ title, items }: { title: string; items: string[] }) {
   return (
     <div className="card space-y-2">
-      <div>
-        <h3 className="section-title">{title}</h3>
-        <span className="mono" style={{ fontSize: "0.7rem" }}>{tag}</span>
-      </div>
+      <h3 className="section-title">{title}</h3>
       <ul className="space-y-1">
         {items.map((item, i) => (
           <li key={i} className="text-sm text-secondary flex gap-2" style={{ lineHeight: "1.55" }}>

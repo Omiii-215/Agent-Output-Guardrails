@@ -88,6 +88,14 @@ def require(capability: Capability) -> Callable[..., Actor]:
     return dependency
 
 
+def require_any(*capabilities: Capability) -> Callable[..., Actor]:
+    def dependency(actor: Actor = Depends(current_actor)) -> Actor:
+        actor.require_any(*capabilities)
+        return actor
+
+    return dependency
+
+
 @contextmanager
 def tenant_tx(db: Database, actor: Actor) -> Iterator[TenantSession]:
     with db.tenant(actor.organization_id, subject=actor.subject, actor=actor) as tx:

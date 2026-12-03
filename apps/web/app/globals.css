@@ -167,6 +167,7 @@ a:hover {
 
 a.btn,
 a.stat-card,
+a.feature-box,
 a.sidebar-link {
   text-decoration: none;
 }
@@ -441,6 +442,99 @@ tbody tr:last-child td {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.sidebar-group {
+  margin-bottom: 0.9rem;
+}
+
+.sidebar-group:last-child {
+  margin-bottom: 0;
+}
+
+.sidebar-group-title {
+  padding: 0.25rem 0.75rem 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
+}
+
+.step-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+}
+
+.field-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.95rem 1rem;
+  background: color-mix(in srgb, var(--bg) 45%, var(--surface));
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.field-group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.field-group-title {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text);
+}
+
+.field-group-hint {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.feature-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 1rem 1.1rem;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.feature-box:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.feature-box-title {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
 }
 
 .sidebar-link {
@@ -872,7 +966,20 @@ td.tabular-nums {
     padding: 0 0.75rem 0.5rem;
     overflow-x: auto;
     scrollbar-width: none;
+    display: flex;
+    flex-direction: row;
+    gap: 0.25rem;
     mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+  }
+
+  .sidebar-group {
+    margin-bottom: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  .sidebar-group-title {
+    display: none;
   }
 
   .sidebar-nav::-webkit-scrollbar {

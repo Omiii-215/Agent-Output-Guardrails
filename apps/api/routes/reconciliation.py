@@ -93,7 +93,7 @@ def request_import(
 
 @router.get("/imports")
 def list_imports(
-    actor: Actor = Depends(require(Capability.CASE_READ)), rt: Runtime = Depends(get_runtime)
+    actor: Actor = Depends(require(Capability.RECON_READ)), rt: Runtime = Depends(get_runtime)
 ):
     with tenant_tx(rt.db, actor) as tx:
         rows = tx.scalars(tx.select(ImportBatch).order_by(ImportBatch.created_at.desc()))
@@ -102,7 +102,7 @@ def list_imports(
 
 @router.get("/summary")
 def summary(
-    actor: Actor = Depends(require(Capability.CASE_READ)), rt: Runtime = Depends(get_runtime)
+    actor: Actor = Depends(require(Capability.RECON_READ)), rt: Runtime = Depends(get_runtime)
 ):
     with tenant_tx(rt.db, actor) as tx:
         counts = tx.session.execute(
@@ -126,7 +126,7 @@ def list_transactions(
     side: str | None = None,
     status: str | None = None,
     limit: int = Query(default=200, ge=1, le=1000),
-    actor: Actor = Depends(require(Capability.CASE_READ)),
+    actor: Actor = Depends(require(Capability.RECON_READ)),
     rt: Runtime = Depends(get_runtime),
 ):
     with tenant_tx(rt.db, actor) as tx:
@@ -143,7 +143,7 @@ def list_transactions(
 @router.get("/matches")
 def list_matches(
     state: str | None = "PROPOSED",
-    actor: Actor = Depends(require(Capability.CASE_READ)),
+    actor: Actor = Depends(require(Capability.RECON_READ)),
     rt: Runtime = Depends(get_runtime),
 ):
     with tenant_tx(rt.db, actor) as tx:
@@ -194,7 +194,7 @@ def reject_match(
 @router.get("/exceptions")
 def list_exceptions(
     state: str | None = "OPEN",
-    actor: Actor = Depends(require(Capability.CASE_READ)),
+    actor: Actor = Depends(require(Capability.RECON_READ)),
     rt: Runtime = Depends(get_runtime),
 ):
     with tenant_tx(rt.db, actor) as tx:

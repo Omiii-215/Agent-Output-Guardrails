@@ -28,12 +28,24 @@ class Actor:
     def can(self, capability: Capability) -> bool:
         return capability in self.capabilities
 
+    def can_any(self, *capabilities: Capability) -> bool:
+        return any(c in self.capabilities for c in capabilities)
+
     def require(self, capability: Capability) -> None:
         if not self.can(capability):
             raise Forbidden(
                 f"Missing permission '{capability.value}'",
                 code="PERMISSION_DENIED",
                 details={"capability": capability.value},
+            )
+
+    def require_any(self, *capabilities: Capability) -> None:
+        if not self.can_any(*capabilities):
+            names = [c.value for c in capabilities]
+            raise Forbidden(
+                f"Missing required permission (one of: {', '.join(names)})",
+                code="PERMISSION_DENIED",
+                details={"capabilities": names},
             )
 
 

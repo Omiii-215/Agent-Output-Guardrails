@@ -151,7 +151,11 @@ def close(
 
 
 def add_comment(tx: TenantSession, actor: Actor, case_id: uuid.UUID, body: str) -> CaseComment:
-    actor.require(Capability.CASE_READ)
+    actor.require_any(
+        Capability.CASE_WRITE,
+        Capability.FINDING_RESOLVE,
+        Capability.RECON_MATCH_APPROVE,
+    )
     tx.get(Case, case_id)
     comment = tx.add(CaseComment(case_id=case_id, author_subject=actor.subject, body=body))
     tx.flush()

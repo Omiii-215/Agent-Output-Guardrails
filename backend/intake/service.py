@@ -100,7 +100,7 @@ def ensure_serverless_seeded(rt: Runtime, organization_id: uuid.UUID) -> None:
     sources = ensure_default_sources(rt, organization_id, str(organization_id)[:8])
     for src in sources:
         if src.source_type == "VENDOR_PORTAL":
-            run_source_collection(rt.intake_db, src.id, triggered_by="system:serverless-init")
+            run_source_collection(rt, organization_id, src.id, trigger="AUTO_WORKER")
 
 
 def create_source(

@@ -3,28 +3,38 @@
 import { use, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, API_URL, idempotencyKey } from "@/lib/api";
+import { canCommentOnCase } from "@/lib/access";
 import { useMe } from "@/components/Shell";
-import { ErrorNote, Loading, Money, QualityBadge, Section, SimulationTag, Status } from "@/components/ui";
+import { ErrorNote, FieldGroup, Loading, Money, QualityBadge, Section, SimulationTag, Status } from "@/components/ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Detail = Record<string, any>;
 
-const EDITABLE = [
-  "invoice_number",
-  "invoice_date",
-  "due_date",
-  "currency",
-  "subtotal",
-  "tax",
-  "total",
-  "cgst",
-  "sgst",
-  "igst",
-  "supplier_gstin",
-  "buyer_gstin",
-  "place_of_supply",
-  "po_number",
-] as const;
+const FIELD_LIST: readonly { key: string; label: string; placeholder?: string }[] = [
+  { key: "invoice_number", label: "Invoice Number", placeholder: "INV-2026-101" },
+  { key: "invoice_date", label: "Invoice Date", placeholder: "YYYY-MM-DD" },
+  { key: "due_date", label: "Due Date", placeholder: "YYYY-MM-DD" },
+  { key: "po_number", label: "Purchase Order (PO)", placeholder: "PO-2026-101" },
+  { key: "currency", label: "Currency", placeholder: "INR" },
+  { key: "subtotal", label: "Amount Before Tax", placeholder: "5000.00" },
+  { key: "cgst", label: "CGST (same state)", placeholder: "450.00" },
+  { key: "sgst", label: "SGST (same state)", placeholder: "450.00" },
+  { key: "igst", label: "IGST (other state)", placeholder: "0.00" },
+  { key: "tax", label: "Total Tax", placeholder: "900.00" },
+  { key: "total", label: "Final Total", placeholder: "5900.00" },
+  { key: "supplier_gstin", label: "Seller GST Number", placeholder: "27AABCS1429B1ZU" },
+  { key: "buyer_gstin", label: "Your GST Number", placeholder: "27AAACA1234E1ZC" },
+  { key: "place_of_supply", label: "State / Place of Supply", placeholder: "27-Maharashtra" },
+];
+
+const EXCEPTION_REASONS = [
+  { code: "BANK_CHARGES", label: "Bank fees" },
+  { code: "TIMING_DIFFERENCE", label: "Timing difference (posted on different days)" },
+  { code: "PARTIAL_PAYMENT", label: "Partial payment" },
+  { code: "REQUIRES_LEDGER_CORRECTION", label: "Needs fix in accounting ledger" },
+  { code: "DUPLICATE_ENTRY", label: "Duplicate entry" },
+  { code: "FX_DIFFERENCE", label: "Currency exchange difference" },
+];
 
 export default function CasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -52,25 +62,16 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
   const c = d.case;
 
   return (
-    <div className="space-y-4">
-      <header className="space-y-1">
+    <div className="space-y-6">
+      <header className="space-y-2">
         <h1 className="page-title" style={{ fontSize: "2.1rem" }}>{c.title}</h1>
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="muted">Progress</span> <Status value={c.status} />
-          <span className="muted">Policy outcome</span> <Status value={c.outcome} />
+          <Status value={c.status} />
+          {c.outcome ? <Status value={c.outcome} /> : null}
           {d.quality ? <QualityBadge score={d.quality.score} tier={d.quality.tier} /> : null}
-          {d.gst ? (
-            <>
-              <span className="muted">GST</span> <Status value={d.gst.status} />
-            </>
-          ) : null}
-          <span className="muted">Revision {c.revision}</span>
+          {d.gst ? <Status value={d.gst.status} /> : null}
+          <span className="muted text-xs">Version {c.revision}</span>
         </div>
-        {d.next_actions?.length ? (
-          <p className="text-sm">
-            Next: {d.next_actions.map((a: string) => a.replaceAll("_", " ").toLowerCase()).join(" · ")}
-          </p>
-        ) : null}
       </header>
 
       {d.quality || d.gst ? <QualityAndGstPanel quality={d.quality} gst={d.gst} /> : null}
@@ -78,13 +79,14 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
       {d.evaluation ? <FindingsPanel d={d} onChange={refresh} canResolve={can("finding.resolve")} /> : null}
       {d.invoice ? <PaymentPanel d={d} onChange={refresh} can={can} /> : null}
       {d.exception ? <ExceptionPanel d={d} onChange={refresh} canResolve={can("reconciliation.match_approve")} /> : null}
-      <Comments caseId={id} />
-      <Section title="History">
-        <ol className="space-y-1 text-sm">
+      <Comments caseId={id} canComment={canCommentOnCase(me.data?.capabilities)} />
+
+      <Section title="Timeline" subtitle="Every change and check saved permanently in order.">
+        <ol className="space-y-1.5 text-sm">
           {(history.data ?? []).map((e) => (
             <li key={e.id}>
-              <span className="muted">{new Date(e.occurred_at).toLocaleString()}</span> · <strong>{e.action}</strong> by{" "}
-              {e.actor_id}
+              <span className="muted text-xs">{new Date(e.occurred_at).toLocaleString()}</span> &middot;{" "}
+              <strong>{e.action.replaceAll(".", " ").replaceAll("_", " ")}</strong> by {e.actor_id}
               {e.reason ? <> &mdash; {e.reason}</> : null}
               {e.simulated ? <> <SimulationTag /></> : null}
             </li>
@@ -100,20 +102,18 @@ function QualityAndGstPanel({ quality, gst }: { quality: any; gst: any }) {
     <div className="grid gap-4 lg:grid-cols-2">
       {quality ? (
         <Section
-          title="Invoice Quality &amp; Missing Context"
+          step="Checks"
+          title="Quality Score & Missing Info"
+          subtitle="How complete and clear this invoice is."
           actions={<QualityBadge score={quality.score} tier={quality.tier} />}
         >
-          <p className="text-xs muted">
-            {quality.tier_label} &middot; Bucket: <span className="mono">{quality.segregation_bucket}</span> &middot; Specificity:{" "}
-            <strong>{quality.specificity_level}</strong>
-          </p>
           <div className="space-y-2">
             {(quality.dimensions ?? []).map((dim: any) => (
               <div key={dim.key} className="space-y-0.5 text-xs">
                 <div className="flex justify-between">
                   <span>{dim.label}</span>
                   <span className="mono">
-                    {dim.earned}/{dim.max} ({dim.pct}%)
+                    {dim.earned}/{dim.max}
                   </span>
                 </div>
                 <div className="h-1.5 w-full rounded" style={{ background: "var(--border)" }}>
@@ -128,20 +128,18 @@ function QualityAndGstPanel({ quality, gst }: { quality: any; gst: any }) {
               </div>
             ))}
           </div>
-          <div className="pt-1 space-y-1">
-            <div className="text-xs font-semibold uppercase tracking-wider muted">
-              Missing / Deficient Details ({quality.missing_count})
-            </div>
+          <div className="pt-2 space-y-1">
+            <div className="text-xs font-semibold muted">Missing Info ({quality.missing_count})</div>
             {(quality.missing_details ?? []).length === 0 ? (
               <p className="text-xs" style={{ color: "var(--pass)" }}>
-                All core, financial, specificity and GST context fields are complete.
+                Complete — nothing is missing.
               </p>
             ) : (
               <ul className="space-y-1 text-xs">
                 {quality.missing_details.map((m: any, idx: number) => (
                   <li key={idx}>
                     <Status value={m.severity === "CRITICAL" ? "BLOCK" : m.severity === "HIGH" ? "REVIEW" : "WARNING"} />{" "}
-                    <span className="mono font-semibold">{m.field}</span> (-{m.points_lost} pts): {m.message}
+                    <strong className="capitalize">{m.field.replaceAll("_", " ")}</strong> (-{m.points_lost} pts): {m.message}
                   </li>
                 ))}
               </ul>
@@ -151,24 +149,21 @@ function QualityAndGstPanel({ quality, gst }: { quality: any; gst: any }) {
       ) : null}
 
       {gst ? (
-        <Section title="GST &amp; Taxation Verification" actions={<Status value={gst.status} />}>
+        <Section
+          step="Tax"
+          title="GST & Tax Check"
+          subtitle="Checks on GST numbers, tax slabs, and same-state vs. other-state tax."
+          actions={<Status value={gst.status} />}
+        >
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div>
-              <span className="muted">Regime:</span>{" "}
-              <strong className="mono">{gst.regime?.replace("_", " ")}</strong>
-            </div>
-            <div>
-              <span className="muted">Supply Type:</span>{" "}
-              <strong className="mono">{gst.supply_type?.replace("_", " ")}</strong>
-            </div>
-            <div>
-              <span className="muted">Supplier GSTIN:</span>{" "}
-              <span className="mono">{gst.supplier_gstin ?? "—"}</span>
+              <span className="muted">Seller GST:</span>{" "}
+              <span className="mono">{gst.supplier_gstin ?? "Not set"}</span>
               {gst.supplier_state ? <div className="muted">{gst.supplier_state}</div> : null}
             </div>
             <div>
-              <span className="muted">Buyer GSTIN / State:</span>{" "}
-              <span className="mono">{gst.buyer_gstin ?? "—"}</span>
+              <span className="muted">Buyer GST:</span>{" "}
+              <span className="mono">{gst.buyer_gstin ?? "Not set"}</span>
               {gst.buyer_state ? <div className="muted">{gst.buyer_state}</div> : null}
             </div>
           </div>
@@ -178,7 +173,6 @@ function QualityAndGstPanel({ quality, gst }: { quality: any; gst: any }) {
                 <div className="flex items-center gap-2">
                   <Status value={chk.status} />
                   <strong>{chk.label}</strong>
-                  <span className="mono muted">{chk.code}</span>
                 </div>
                 <p className="mt-0.5 text-secondary">{chk.detail}</p>
               </li>
@@ -225,60 +219,74 @@ function InvoicePanel({ d, onChange, canWrite, canEvaluate }: { d: Detail; onCha
 
   return (
     <Section
-      title="Invoice"
+      step="Details"
+      title="Invoice Fields & Items"
+      subtitle={editable ? "Fix or confirm any field below to save a new version." : "Saved invoice details and line items."}
       actions={
-        <div className="flex gap-2">
+        <>
           {inv.document_version_id ? (
-            <button className="btn text-sm" onClick={() => download.mutate()}>
-              Open source document
+            <button className="btn btn-secondary text-xs" onClick={() => download.mutate()}>
+              View Original File
             </button>
           ) : null}
           {canEvaluate && d.case.status === "READY_TO_EVALUATE" ? (
-            <button className="btn btn-primary text-sm" onClick={() => evaluate.mutate()} disabled={evaluate.isPending}>
-              Run automated verification
+            <button className="btn btn-primary text-xs" onClick={() => evaluate.mutate()} disabled={evaluate.isPending}>
+              Run Checks Now
             </button>
           ) : null}
-        </div>
+        </>
       }
     >
-      <p className="text-sm">
-        Vendor <strong>{d.vendor.name}</strong> ({d.vendor.tax_id ?? "no GSTIN"}) · version {inv.version} ({inv.source.toLowerCase()}) · payee{" "}
-        {d.beneficiary ? (
-          <>
-            {d.beneficiary.account_holder} {d.beneficiary.account_masked} {d.beneficiary.ifsc} <Status value={d.beneficiary.verification_status} />
-          </>
-        ) : (
-          "none on record"
-        )}
-      </p>
+      <div className="field-group">
+        <div className="text-sm flex flex-wrap items-center gap-2">
+          <span>
+            Seller: <strong>{d.vendor.name}</strong> ({d.vendor.tax_id ?? "No GST number"})
+          </span>
+          <span className="muted">&middot;</span>
+          <span>
+            Bank Account:{" "}
+            {d.beneficiary ? (
+              <>
+                {d.beneficiary.account_holder} {d.beneficiary.account_masked} ({d.beneficiary.ifsc}){" "}
+                <Status value={d.beneficiary.verification_status} />
+              </>
+            ) : (
+              "None on file"
+            )}
+          </span>
+        </div>
+      </div>
+
       <div className="table-wrap">
-        <table>
+        <table className="text-sm">
           <thead>
             <tr>
               <th scope="col">Field</th>
-              <th scope="col">Value</th>
-              <th scope="col">Source</th>
-              {editable ? <th scope="col">Correct</th> : null}
-              {editable ? <th scope="col">Confirm</th> : null}
+              <th scope="col">Current Value</th>
+              <th scope="col">How Entered</th>
+              {editable ? <th scope="col">New Value</th> : null}
+              {editable ? <th scope="col">Confirmed</th> : null}
             </tr>
           </thead>
           <tbody>
-            {EDITABLE.map((name) => {
-              const st = inv.field_status?.[name];
+            {FIELD_LIST.map(({ key, label, placeholder }) => {
+              const st = inv.field_status?.[key];
               return (
-                <tr key={name}>
-                  <th scope="row" className="font-normal">
-                    {name.replaceAll("_", " ")}
+                <tr key={key}>
+                  <th scope="row" className="font-medium">
+                    {label}
                   </th>
-                  <td>{value(name) ?? <span className="muted">missing</span>}</td>
-                  <td className="text-xs">{st ? `${st.status.toLowerCase()}${st.evidence_refs?.length ? " · cited" : ""}` : "—"}</td>
+                  <td>{value(key) ?? <span className="muted">Not set</span>}</td>
+                  <td className="text-xs muted">
+                    {st ? `${st.status.toLowerCase()}${st.evidence_refs?.length ? " · from PDF" : ""}` : "\u2014"}
+                  </td>
                   {editable ? (
                     <td>
                       <input
-                        aria-label={`Correct ${name}`}
-                        value={edits[name] ?? ""}
-                        placeholder={name === "total" ? "e.g. 5900.00" : ""}
-                        onChange={(e) => setEdits({ ...edits, [name]: e.target.value })}
+                        aria-label={`Update ${label}`}
+                        value={edits[key] ?? ""}
+                        placeholder={placeholder ?? ""}
+                        onChange={(e) => setEdits({ ...edits, [key]: e.target.value })}
                       />
                     </td>
                   ) : null}
@@ -286,9 +294,9 @@ function InvoicePanel({ d, onChange, canWrite, canEvaluate }: { d: Detail; onCha
                     <td>
                       <input
                         type="checkbox"
-                        aria-label={`Confirm ${name} matches the document`}
-                        checked={verify.includes(name)}
-                        onChange={(e) => setVerify(e.target.checked ? [...verify, name] : verify.filter((v) => v !== name))}
+                        aria-label={`Confirm ${label}`}
+                        checked={verify.includes(key)}
+                        onChange={(e) => setVerify(e.target.checked ? [...verify, key] : verify.filter((v) => v !== key))}
                         style={{ width: "auto" }}
                       />
                     </td>
@@ -299,25 +307,25 @@ function InvoicePanel({ d, onChange, canWrite, canEvaluate }: { d: Detail; onCha
           </tbody>
         </table>
       </div>
+
       {inv.lines?.length ? (
-        <details open>
-          <summary className="cursor-pointer text-sm">{inv.lines.length} line items</summary>
+        <FieldGroup title={`Line Items (${inv.lines.length})`}>
           <div className="table-wrap">
-            <table className="mt-2 text-sm">
+            <table className="text-sm">
               <thead>
                 <tr>
                   <th>Description</th>
                   <th>HSN / SAC</th>
                   <th>Qty</th>
-                  <th>Unit price</th>
-                  <th>Tax rate</th>
+                  <th>Unit Price</th>
+                  <th>Tax Rate</th>
                 </tr>
               </thead>
               <tbody>
                 {inv.lines.map((l: any) => (
                   <tr key={l.line_no}>
                     <td>{l.description}</td>
-                    <td className="mono text-xs">{l.hsn_sac ?? "—"}</td>
+                    <td className="mono text-xs">{l.hsn_sac ?? "\u2014"}</td>
                     <td>{l.quantity}</td>
                     <td>{l.unit_price}</td>
                     <td>{l.tax_rate}</td>
@@ -326,22 +334,23 @@ function InvoicePanel({ d, onChange, canWrite, canEvaluate }: { d: Detail; onCha
               </tbody>
             </table>
           </div>
-        </details>
+        </FieldGroup>
       ) : null}
+
       {editable && (Object.keys(edits).length > 0 || verify.length > 0) ? (
         <form
-          className="flex flex-wrap items-end gap-2"
+          className="flex flex-wrap items-end gap-2 pt-2"
           onSubmit={(e) => {
             e.preventDefault();
             save.mutate();
           }}
         >
-          <label className="flex-1 text-sm">
-            Reason (recorded in history)
-            <input required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <label className="flex-1 text-xs font-medium space-y-1">
+            <span>Reason for this update (saved in timeline)</span>
+            <input required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Verified against PDF" />
           </label>
-          <button className="btn btn-primary" disabled={save.isPending}>
-            Save new version
+          <button className="btn btn-primary text-xs" disabled={save.isPending}>
+            Save Changes
           </button>
         </form>
       ) : null}
@@ -358,56 +367,60 @@ function FindingsPanel({ d, onChange, canResolve }: { d: Detail; onChange: () =>
     onSuccess: onChange,
   });
   return (
-    <Section title="Deterministic Policy Checks">
-      <p className="text-sm">
-        Outcome <Status value={ev.outcome} /> · policy version <span className="mono">{ev.policy_version_id.slice(0, 8)}</span> · inputs{" "}
-        <span className="mono">{ev.input_digest.slice(0, 19)}…</span>
-      </p>
+    <Section
+      step="Rules"
+      title="Automatic Rule Results"
+      subtitle="Every company rule that ran on this invoice."
+      actions={<Status value={ev.outcome} />}
+    >
       {ev.explanation ? (
-        <p className="text-sm">
-          <span className="muted">AI summary of the checks below (for guidance only): </span>
-          {ev.explanation}
-        </p>
+        <div className="notice-banner notice-banner--info">
+          <strong>Summary:</strong> <span>{ev.explanation}</span>
+        </div>
       ) : null}
       <ul className="space-y-2">
         {d.findings.map((f: any) => {
           const resolved = f.resolutions.length > 0;
           return (
-            <li key={f.id} className="rounded border p-2" style={{ borderColor: "var(--border)" }}>
+            <li key={f.id} className="field-group">
               <div className="flex flex-wrap items-center gap-2">
                 <Status value={f.effect ?? f.result} />
                 <strong className="text-sm">{f.title}</strong>
-                <span className="mono muted">{f.reason_code}</span>
               </div>
-              <p className="text-sm">{f.message}</p>
-              {Object.keys(f.observed ?? {}).length ? (
-                <p className="mono muted text-xs">observed {JSON.stringify(f.observed)}</p>
-              ) : null}
+              <p className="text-sm text-secondary">{f.message}</p>
               {f.evidence_ids.map((eid: string) => (
-                <blockquote key={eid} className="muted mt-1 border-l-2 pl-2 text-xs" style={{ borderColor: "var(--border)" }}>
-                  page {d.evidence[eid]?.locator?.page}: &ldquo;{d.evidence[eid]?.excerpt}&rdquo;
+                <blockquote key={eid} className="muted border-l-2 pl-2 text-xs" style={{ borderColor: "var(--border)" }}>
+                  Page {d.evidence[eid]?.locator?.page}: &ldquo;{d.evidence[eid]?.excerpt}&rdquo;
                 </blockquote>
               ))}
               {f.resolutions.map((r: any, i: number) => (
-                <p key={i} className="text-xs">
-                  Resolved as {r.resolution_code} by {r.actor_subject}: {r.reason}
+                <p key={i} className="text-xs" style={{ color: "var(--pass)" }}>
+                  Cleared by {r.actor_subject}: {r.reason}
                 </p>
               ))}
               {canResolve && f.effect === "REVIEW" && !resolved ? (
-                <button
-                  className="btn mt-1 text-xs"
-                  onClick={() => {
-                    const reason = window.prompt("Why is this acceptable? (recorded)");
-                    if (reason) resolve.mutate({ id: f.id, code: "REVIEWED_ACCEPTABLE", reason });
-                  }}
-                >
-                  Clear review finding
-                </button>
+                <div>
+                  <button
+                    className="btn btn-secondary text-xs"
+                    onClick={() => {
+                      const reason = window.prompt("Why is this okay to pass? (saved in timeline)");
+                      if (reason) resolve.mutate({ id: f.id, code: "REVIEWED_ACCEPTABLE", reason });
+                    }}
+                  >
+                    Approve This Flag
+                  </button>
+                </div>
               ) : null}
             </li>
           );
         })}
       </ul>
+      <details className="text-xs muted">
+        <summary className="cursor-pointer">Technical proof IDs</summary>
+        <p className="mono mt-1">
+          Policy ID: {ev.policy_version_id} &middot; Snapshot hash: {ev.input_digest}
+        </p>
+      </details>
       <ErrorNote error={resolve.error} />
     </Section>
   );
@@ -427,34 +440,43 @@ function PaymentPanel({ d, onChange, can }: { d: Detail; onChange: () => void; c
         action_type: "PAYMENT",
         amount: { amount_minor: d.invoice.total.amount_minor, currency: d.invoice.total.currency },
         beneficiary_version_id: d.beneficiary.id,
-        purpose: `Automated payment of invoice ${d.invoice.number}`,
+        purpose: `Payment for invoice ${d.invoice.number}`,
         mode: "SIMULATED",
       },
     });
 
   return (
-    <Section title="Automated Payment Authorization &amp; Execution (simulated)" actions={<SimulationTag />}>
-      <p className="text-xs muted">
-        No human approver step: once all Quality, GST, Policy, Payee, Duplicate and Spend-Limit checks pass, the gateway automatically authorizes via SHA-256 frozen payload digest and executes the payment.
-      </p>
+    <Section
+      step="Payment"
+      title="Payment Status"
+      subtitle="Clean invoices are approved automatically under your spending limits (test mode only — no real money moves)."
+      actions={<SimulationTag />}
+    >
       {d.next_actions?.includes("CREATE_PAYMENT_PROPOSAL") && proposals.length === 0 && can("proposal.create") ? (
-        <button className="btn btn-primary" onClick={() => run.mutate(propose)} disabled={run.isPending}>
-          Trigger automated payment for <Money value={d.invoice.total} />
-        </button>
+        <div>
+          <button className="btn btn-primary" onClick={() => run.mutate(propose)} disabled={run.isPending}>
+            Start Automatic Payment for <Money value={d.invoice.total} />
+          </button>
+        </div>
       ) : null}
+
+      {proposals.length === 0 && !d.next_actions?.includes("CREATE_PAYMENT_PROPOSAL") ? (
+        <p className="text-sm muted">No payment started yet — all checks must pass first.</p>
+      ) : null}
+
       {proposals.map((p) => {
         const intent = intents.find((i) => i.proposal_id === p.id);
         return (
-          <div key={p.id} className="space-y-2 rounded border p-3" style={{ borderColor: "var(--border)" }}>
+          <div key={p.id} className="field-group">
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Status value={p.state} /> <Money value={p.amount} /> initiated by {p.maker_subject}
-              {p.maker_actor_type === "system" ? " (automated engine)" : p.maker_actor_type === "service" ? " (service agent)" : ""}
+              <Status value={p.state} />
+              <strong><Money value={p.amount} /></strong>
+              <span className="muted text-xs">started by {p.maker_subject}</span>
             </div>
             {p.state_reason ? <p className="muted text-xs">{p.state_reason}</p> : null}
-            <p className="mono muted text-xs">payload digest {p.digest}</p>
             {p.auto_authorized_at ? (
               <p className="text-xs" style={{ color: "var(--pass)" }}>
-                Automatically authorized by deterministic policy preflight at {new Date(p.auto_authorized_at).toLocaleString()}
+                Auto-approved on {new Date(p.auto_authorized_at).toLocaleString()}
               </p>
             ) : null}
             {p.preflight?.findings
@@ -464,10 +486,10 @@ function PaymentPanel({ d, onChange, can }: { d: Detail; onChange: () => void; c
                   <Status value={f.effect} /> {f.message}
                 </p>
               ))}
-            <div className="flex flex-wrap gap-2">
-              {p.state === "AUTO_APPROVED" && !intent && can("intent.create") ? (
+            {p.state === "AUTO_APPROVED" && !intent && can("intent.create") ? (
+              <div>
                 <button
-                  className="btn btn-primary"
+                  className="btn btn-primary text-xs"
                   onClick={() =>
                     run.mutate(() =>
                       api("/v1/action-intents", {
@@ -478,11 +500,15 @@ function PaymentPanel({ d, onChange, can }: { d: Detail; onChange: () => void; c
                     )
                   }
                 >
-                  Execute automated payment (simulated)
+                  Send Payment (Test Mode)
                 </button>
-              ) : null}
-            </div>
-            {intent ? <IntentView intent={intent} canOperate={can("case.read")} onChange={onChange} /> : null}
+              </div>
+            ) : null}
+            {intent ? <IntentView intent={intent} canOperate={can("intent.create")} onChange={onChange} /> : null}
+            <details className="text-xs muted">
+              <summary className="cursor-pointer">Technical proof hash</summary>
+              <p className="mono mt-1">{p.digest}</p>
+            </details>
           </div>
         );
       })}
@@ -497,28 +523,20 @@ function IntentView({ intent, canOperate, onChange }: { intent: any; canOperate:
     onSuccess: () => setTimeout(onChange, 1200),
   });
   return (
-    <div className="space-y-1 text-sm">
-      <div>
-        Execution <Status value={intent.execution.state} /> {intent.execution.reason}
+    <div className="space-y-2 text-sm pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="muted text-xs">Bank status:</span>
+        <Status value={intent.execution.state} />
+        {intent.execution.reason ? <span className="text-xs muted">{intent.execution.reason}</span> : null}
       </div>
-      <div className="mono muted text-xs">
-        idempotency key {intent.provider.idempotency_key} &middot; authorization: {intent.authorization?.mode ?? "AUTOMATED_POLICY"}
-      </div>
-      <ul className="text-xs">
-        {intent.provider.history.map((h: any, i: number) => (
-          <li key={i}>
-            {h.kind} &rarr; {h.outcome} ({h.code})
-          </li>
-        ))}
-      </ul>
       {canOperate && intent.execution.state === "ACCEPTED" ? (
-        <div className="flex gap-2 pt-1">
-          <span className="muted text-xs">Simulate bank webhook:</span>
-          <button className="btn text-xs" onClick={() => advance.mutate("SETTLED")}>
-            Bank confirms settlement
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="muted text-xs">Test bank reply:</span>
+          <button className="btn btn-secondary text-xs" onClick={() => advance.mutate("SETTLED")}>
+            Mark as Paid
           </button>
-          <button className="btn text-xs" onClick={() => advance.mutate("FAILED")}>
-            Bank rejects payment
+          <button className="btn btn-secondary text-xs" onClick={() => advance.mutate("FAILED")}>
+            Mark as Rejected
           </button>
         </div>
       ) : null}
@@ -536,59 +554,71 @@ function ExceptionPanel({ d, onChange, canResolve }: { d: Detail; onChange: () =
   });
   const row = (r: any) => (
     <tr key={r.id}>
-      <td>{r.side}</td>
+      <td>{r.side === "BANK" ? "Bank" : "Ledger"}</td>
       <td>{r.external_id}</td>
-      <td>{r.reference ?? "—"}</td>
+      <td>{r.reference ?? "\u2014"}</td>
       <td>{r.booked_on}</td>
       <td className="tabular-nums">{r.amount.formatted}</td>
-      <td className="muted text-xs">batch row {r.lineage.row_number}</td>
+      <td className="muted text-xs">Row {r.lineage.row_number}</td>
     </tr>
   );
   return (
-    <Section title={`Reconciliation exception: ${d.exception.kind.replaceAll("_", " ").toLowerCase()}`}>
-      {d.exception.details?.hint ? <p className="text-sm">{d.exception.details.hint}</p> : null}
+    <Section
+      step="Bank Match"
+      title={`Unmatched Item: ${d.exception.kind.replaceAll("_", " ").toLowerCase()}`}
+      subtitle={d.exception.details?.hint ?? "Bank and ledger records did not match automatically."}
+    >
       <div className="table-wrap">
         <table className="text-sm">
           <thead>
             <tr>
-              <th>Side</th>
-              <th>ID</th>
+              <th>Source</th>
+              <th>Entry ID</th>
               <th>Reference</th>
               <th>Date</th>
               <th>Amount</th>
-              <th>Source file</th>
+              <th>File Row</th>
             </tr>
           </thead>
           <tbody>{[d.transaction, ...d.counterparts].map(row)}</tbody>
         </table>
       </div>
-      {d.exception.state === "OPEN" && canResolve ? (
-        <form
-          className="grid gap-2 sm:grid-cols-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            resolve.mutate();
-          }}
-        >
-          <label className="text-sm">
-            Disposition
-            <select value={code} onChange={(e) => setCode(e.target.value)}>
-              {["BANK_CHARGES", "TIMING_DIFFERENCE", "PARTIAL_PAYMENT", "REQUIRES_LEDGER_CORRECTION", "DUPLICATE_ENTRY", "FX_DIFFERENCE"].map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm sm:col-span-2">
-            Note
-            <input required minLength={3} value={note} onChange={(e) => setNote(e.target.value)} />
-          </label>
-          <button className="btn btn-primary" disabled={resolve.isPending}>
-            Save decision
-          </button>
-        </form>
+      {d.exception.state === "OPEN" ? (
+        canResolve ? (
+          <form
+            className="grid gap-3 sm:grid-cols-3 pt-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              resolve.mutate();
+            }}
+          >
+            <label className="text-xs font-medium space-y-1">
+              <span>Reason for mismatch</span>
+              <select value={code} onChange={(e) => setCode(e.target.value)}>
+                {EXCEPTION_REASONS.map((r) => (
+                  <option key={r.code} value={r.code}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-medium space-y-1 sm:col-span-2">
+              <span>Short explanation</span>
+              <input required minLength={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Explain how this was resolved" />
+            </label>
+            <div>
+              <button className="btn btn-primary text-xs" disabled={resolve.isPending}>
+                Save Resolution
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="text-sm muted">Waiting for a Finance Operator or Manager to resolve this mismatch.</p>
+        )
       ) : (
         <p className="text-sm">
-          {d.exception.resolution_code} by {d.exception.resolved_by}: {d.exception.resolution_note}
+          Resolved as <strong>{d.exception.resolution_code.replaceAll("_", " ").toLowerCase()}</strong> by{" "}
+          {d.exception.resolved_by}: {d.exception.resolution_note}
         </p>
       )}
       <ErrorNote error={resolve.error} />
@@ -596,7 +626,7 @@ function ExceptionPanel({ d, onChange, canResolve }: { d: Detail; onChange: () =
   );
 }
 
-function Comments({ caseId }: { caseId: string }) {
+function Comments({ caseId, canComment }: { caseId: string; canComment: boolean }) {
   const qc = useQueryClient();
   const [body, setBody] = useState("");
   const comments = useQuery({ queryKey: ["comments", caseId], queryFn: () => api<any[]>(`/v1/cases/${caseId}/comments`) });
@@ -608,29 +638,33 @@ function Comments({ caseId }: { caseId: string }) {
     },
   });
   return (
-    <Section title="Comments">
-      <ul className="space-y-1 text-sm">
+    <Section title="Team Notes" subtitle="Notes shared across the team for this item.">
+      <ul className="space-y-1.5 text-sm">
         {(comments.data ?? []).map((c) => (
           <li key={c.id}>
             <strong>{c.author_subject}</strong>: {c.body}
           </li>
         ))}
+        {(comments.data ?? []).length === 0 ? <li className="muted">No notes yet.</li> : null}
       </ul>
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add.mutate();
-        }}
-      >
-        <label className="sr-only" htmlFor="comment">
-          Comment
-        </label>
-        <input id="comment" value={body} onChange={(e) => setBody(e.target.value)} placeholder="Add a note for operators, users or managers" />
-        <button className="btn" disabled={!body || add.isPending}>
-          Post
-        </button>
-      </form>
+      {canComment ? (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add.mutate();
+          }}
+        >
+          <label className="sr-only" htmlFor="comment">
+            Add a note
+          </label>
+          <input id="comment" value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a short note..." />
+          <button className="btn text-xs" disabled={!body || add.isPending}>
+            Add Note
+          </button>
+        </form>
+      ) : null}
+      <ErrorNote error={add.error} />
     </Section>
   );
 }

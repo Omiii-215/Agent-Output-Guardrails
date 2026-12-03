@@ -3,11 +3,15 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, API_URL } from "@/lib/api";
+import { hasCap } from "@/lib/access";
 import { loadSession } from "@/lib/session";
+import { useMe } from "@/components/Shell";
 import { ErrorNote, Section, SimulationTag, Status } from "@/components/ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export default function Audit() {
+  const me = useMe();
+  const canExport = hasCap(me.data?.capabilities, "audit.export");
   const [action, setAction] = useState("");
   const events = useQuery({
     queryKey: ["audit", action],
@@ -39,78 +43,102 @@ export default function Audit() {
     const url = URL.createObjectURL(await res.blob());
     const a = document.createElement("a");
     a.href = url;
-    a.download = `audit-export-${exportId}.json`;
+    a.download = `proof-pack-${exportId}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h1 className="page-title">Audit</h1>
-        <p className="page-description mt-1">A log of everything that happened, which can’t be edited. Export evidence for a stated reason.</p>
+        <h1 className="page-title">Activity Log</h1>
+        <p className="page-description mt-1">
+          {canExport
+            ? "A permanent, uneditable record of everything that happened — plus sealed proof packs you can download."
+            : "Read-only record of every action taken in your company."}
+        </p>
       </div>
-      <Section title="Evidence export">
-        <form
-          className="grid gap-3 sm:grid-cols-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            request.mutate();
-          }}
+
+      {/* Box 1: Proof Pack Export (Auditor & Manager only) */}
+      {canExport ? (
+        <Section
+          step="Export"
+          title="Download Sealed Proof Pack"
+          subtitle="Bundle invoice timelines and check results into a tamper-proof JSON file for an audit or review."
         >
-          <label className="text-sm font-medium sm:col-span-2">
-            Case IDs (comma or space separated)
-            <input value={caseIds} onChange={(e) => setCaseIds(e.target.value)} />
-          </label>
-          <label className="text-sm font-medium">
-            Purpose
-            <input required minLength={5} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
-          </label>
-          <button className="btn btn-primary">Request export</button>
-        </form>
-        {status.data ? (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Status value={status.data.state === "READY" ? "CLEAN" : status.data.state} />
-            <span className="text-secondary">{status.data.case_count} cases</span>
-            <span className="mono">{status.data.bundle_digest}</span>
-            {status.data.state === "READY" ? (
-              <button className="btn text-xs" onClick={download}>
-                Download
+          <form
+            className="grid gap-3 sm:grid-cols-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              request.mutate();
+            }}
+          >
+            <label className="text-xs font-medium space-y-1 sm:col-span-2">
+              <span>Specific Case IDs (leave blank for all cases)</span>
+              <input value={caseIds} onChange={(e) => setCaseIds(e.target.value)} placeholder="Optional: paste one or more Case IDs" />
+            </label>
+            <label className="text-xs font-medium space-y-1">
+              <span>Reason for download (required)</span>
+              <input required minLength={5} value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="e.g. Monthly tax review" />
+            </label>
+            <div>
+              <button className="btn btn-primary text-xs" disabled={request.isPending}>
+                {request.isPending ? "Preparing\u2026" : "Build Proof Pack"}
               </button>
-            ) : null}
-          </div>
-        ) : null}
-        <ErrorNote error={request.error ?? status.error} />
-      </Section>
-      <Section title="Audit events">
-        <label className="text-sm font-medium">
-          Filter by action
-          <input value={action} onChange={(e) => setAction(e.target.value)} placeholder="e.g. proposal.auto_approved" />
+            </div>
+          </form>
+          {status.data ? (
+            <div className="field-group flex-row flex-wrap items-center justify-between gap-2 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <Status value={status.data.state === "READY" ? "CLEAN" : status.data.state} />
+                <span className="text-secondary">{status.data.case_count} item(s) included</span>
+              </div>
+              {status.data.state === "READY" ? (
+                <button className="btn btn-primary text-xs" onClick={download}>
+                  Download File
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          <ErrorNote error={request.error ?? status.error} />
+        </Section>
+      ) : null}
+
+      {/* Box 2: Activity Table */}
+      <Section
+        step="History"
+        title="Recent Activity"
+        subtitle="Permanent log of uploads, approvals, rule changes, and payments."
+      >
+        <label className="block max-w-sm text-xs font-medium space-y-1">
+          <span>Filter by event type</span>
+          <input value={action} onChange={(e) => setAction(e.target.value)} placeholder="e.g. intake.allowed or policy.published" />
         </label>
         <ErrorNote error={events.error} />
-        <div className="overflow-x-auto">
+        <div className="table-wrap">
           <table className="text-sm">
             <thead>
               <tr>
-                <th>When</th>
+                <th>Time</th>
                 <th>Who</th>
-                <th>Action</th>
-                <th>Item</th>
-                <th>Reason</th>
+                <th>What Happened</th>
+                <th>Record</th>
+                <th>Notes</th>
               </tr>
             </thead>
             <tbody>
               {(events.data ?? []).map((e) => (
                 <tr key={e.id}>
-                  <td className="muted whitespace-nowrap">{new Date(e.occurred_at).toLocaleString()}</td>
-                  <td className="text-secondary">{e.actor_id}</td>
+                  <td className="muted whitespace-nowrap text-xs">{new Date(e.occurred_at).toLocaleString()}</td>
+                  <td className="text-secondary text-xs">{e.actor_id}</td>
                   <td>
-                    <span className="font-medium">{e.action}</span> {e.simulated ? <SimulationTag /> : null}
+                    <span className="font-medium capitalize">{e.action.replaceAll(".", " · ").replaceAll("_", " ")}</span>{" "}
+                    {e.simulated ? <SimulationTag /> : null}
                   </td>
-                  <td className="mono">
+                  <td className="mono text-xs">
                     {e.object_type} {e.object_id?.slice(0, 8)}
                   </td>
-                  <td className="text-secondary">{e.reason ?? ""}</td>
+                  <td className="text-secondary text-xs">{e.reason ?? "\u2014"}</td>
                 </tr>
               ))}
             </tbody>

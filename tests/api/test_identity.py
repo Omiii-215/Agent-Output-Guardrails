@@ -154,3 +154,58 @@ def test_oidc_verifier_checks_signature_issuer_audience_and_expiry():
     forged = jwt.encode({**claims, "exp": now + 300}, other_key, algorithm="RS256")
     with pytest.raises(Unauthenticated):
         verifier.verify(forged)
+
+
+def test_strict_role_feature_segregation(world):
+    """Each role only accesses the API features within its strict boundary."""
+    # Policy author & publisher: policies + live status only — no operational/admin endpoints
+    for persona in ("author", "publisher"):
+        client = world.acme_as(persona)
+        assert client.get("/v1/policies").status_code == 200
+        assert client.get("/v1/invoices/status").status_code == 200
+        assert client.get("/v1/cases").status_code == 403
+        assert client.get("/v1/intake/overview").status_code == 403
+        assert client.get("/v1/reconciliation/matches").status_code == 403
+        assert client.get("/v1/audit/events").status_code == 403
+        assert client.get("/v1/members").status_code == 403
+        assert client.get("/v1/operations/jobs").status_code == 403
+
+    # Finance operator: operations & recon — no policies, audit, exports, admin, or emergency stop
+    op = world.acme_as("operator")
+    assert op.get("/v1/cases").status_code == 200
+    assert op.get("/v1/intake/overview").status_code == 200
+    assert op.get("/v1/reconciliation/matches").status_code == 200
+    assert op.get("/v1/policies").status_code == 403
+    assert op.get("/v1/audit/events").status_code == 403
+    assert op.get("/v1/reconciliation/export").status_code == 403
+    assert op.get("/v1/members").status_code == 403
+    assert op.get("/v1/operations/jobs").status_code == 403
+
+    # Org admin: members, jobs, emergency stop & controls — no cases, intake, recon, policies, audit
+    admin = world.acme_as("admin")
+    assert admin.get("/v1/members").status_code == 200
+    assert admin.get("/v1/operations/jobs").status_code == 200
+    assert admin.get("/v1/actions/controls").status_code == 200
+    assert admin.get("/v1/invoices/status").status_code == 200
+    assert admin.get("/v1/cases").status_code == 403
+    assert admin.get("/v1/intake/overview").status_code == 403
+    assert admin.get("/v1/reconciliation/matches").status_code == 403
+    assert admin.get("/v1/policies").status_code == 403
+    assert admin.get("/v1/audit/events").status_code == 403
+
+    # Standard user: read-only status/intake/cases — no recon, policies, audit, or admin
+    usr = world.acme_as("user")
+    assert usr.get("/v1/invoices/status").status_code == 200
+    assert usr.get("/v1/intake/overview").status_code == 200
+    assert usr.get("/v1/reconciliation/matches").status_code == 403
+    assert usr.get("/v1/policies").status_code == 403
+    assert usr.get("/v1/audit/events").status_code == 403
+    assert usr.get("/v1/members").status_code == 403
+
+    # Auditor: read-only audit, policies, recon, cases & export — no mutations
+    auditor = world.acme_as("auditor")
+    assert auditor.get("/v1/audit/events").status_code == 200
+    assert auditor.get("/v1/policies").status_code == 200
+    assert auditor.get("/v1/reconciliation/matches").status_code == 200
+    assert auditor.get("/v1/members").status_code == 403
+    assert auditor.get("/v1/operations/jobs").status_code == 403
