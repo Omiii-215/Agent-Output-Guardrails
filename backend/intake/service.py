@@ -14,6 +14,8 @@ allowed (`allow_and_process` / `allow_batch`). Once allowed, the service:
 from __future__ import annotations
 
 import hashlib
+import logging
+import threading
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -40,6 +42,9 @@ from .models import CollectedInvoice, CollectedStatus, IntakeCollectionRun, Inta
 
 if TYPE_CHECKING:
     from backend.runtime import Runtime
+
+log = logging.getLogger("finguard.intake")
+_SERVERLESS_SEED_LOCK = threading.Lock()
 
 
 def ensure_default_sources(
@@ -95,12 +100,16 @@ def ensure_serverless_seeded(rt: Runtime, organization_id: uuid.UUID) -> None:
     """Populate default intake sources on ephemeral serverless cold starts."""
     if not rt.settings.serverless_db:
         return
-    if list_sources(rt, organization_id):
-        return
-    sources = ensure_default_sources(rt, organization_id, str(organization_id)[:8])
-    for src in sources:
-        if src.source_type == "VENDOR_PORTAL":
-            run_source_collection(rt, organization_id, src.id, trigger="AUTO_WORKER")
+    with _SERVERLESS_SEED_LOCK:
+        if list_sources(rt, organization_id):
+            return
+        sources = ensure_default_sources(rt, organization_id, str(organization_id)[:8])
+        for src in sources:
+            if src.source_type == "VENDOR_PORTAL":
+                try:
+                    run_source_collection(rt, organization_id, src.id, trigger="AUTO_WORKER")
+                except Exception:
+                    log.exception("serverless cold-start vendor portal seed failed")
 
 
 def create_source(

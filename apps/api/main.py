@@ -127,6 +127,23 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
             },
         )
 
+    @app.get("/", tags=["meta"])
+    def root() -> dict[str, object]:
+        return {
+            "name": "FinGuard API",
+            "status": "ok",
+            "api_version": API_VERSION,
+            "environment": settings.env,
+            "simulation_only": True,
+            "endpoints": {
+                "health": "/healthz",
+                "meta": f"/{API_VERSION}/meta",
+                "docs": "/docs",
+                "openapi": "/openapi.json",
+            },
+        }
+
+    @app.get("/health", tags=["meta"])
     @app.get("/healthz", tags=["meta"])
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
