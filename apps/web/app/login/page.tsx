@@ -11,122 +11,13 @@ import { ErrorNote } from "@/components/ui";
 const PERSONA_ALIAS_MAP: Record<string, string> = {
   operator: "operator@acme.test",
   manager: "manager@acme.test",
-  user: "user@acme.test",
-  auditor: "auditor@acme.test",
-  "policy-author": "author@acme.test",
   author: "author@acme.test",
-  publisher: "publisher@acme.test",
+  "policy-author": "author@acme.test",
+  auditor: "auditor@acme.test",
   admin: "admin@acme.test",
-  globex: "operator@globex.test",
 };
 
 type Me = { memberships: { organization_id: string; organization_name: string; roles: string[] }[] };
-
-const PERSONA_DETAILS: Record<
-  string,
-  {
-    role: string;
-    tenant: string;
-    canDo: string[];
-    hidden: string;
-  }
-> = {
-  "operator@acme.test": {
-    role: "Finance Operator",
-    tenant: "Acme Distributors",
-    canDo: [
-      "Collect, sync, and approve invoices from the Incoming Inbox",
-      "Upload new invoice PDFs, fix extracted details, and run checks",
-      "Upload bank & ledger CSVs and match transactions",
-      "Track All Invoices, Quality & Tax, and the Work List",
-    ],
-    hidden: "Hidden: Rules & Limits, Activity Log, Team & Safety, and report exports",
-  },
-  "manager@acme.test": {
-    role: "Finance Manager",
-    tenant: "Acme Distributors",
-    canDo: [
-      "Approve or reject invoices in the Incoming Inbox and clear review flags",
-      "Confirm bank matches and download matching & activity proof reports",
-      "Pause or resume payments and retry failed background tasks",
-      "Track All Invoices, Quality & Tax, Work List, and Activity Log",
-    ],
-    hidden: "Hidden: Add Invoice upload, CSV upload, Rules & Limits, and Team Member edits",
-  },
-  "user@acme.test": {
-    role: "Team Member (View Only)",
-    tenant: "Acme Distributors",
-    canDo: [
-      "Check the live status, quality score, and tax check of every invoice",
-      "View Incoming Inbox items and invoice timelines (read-only)",
-    ],
-    hidden: "View only: Work List, Add Invoice, Bank Matching, Rules, Activity Log, and Admin are hidden",
-  },
-  "auditor@acme.test": {
-    role: "Auditor (View & Export)",
-    tenant: "Acme Distributors",
-    canDo: [
-      "Read the permanent Activity Log and download proof packs",
-      "Inspect All Invoices, Work List, Rules, Inbox, and Bank Matching",
-      "Download bank-matching CSV reports",
-    ],
-    hidden: "View only: cannot upload, edit, approve, or change any record",
-  },
-  "author@acme.test": {
-    role: "Rule Writer (Policy Author)",
-    tenant: "Acme Distributors",
-    canDo: [
-      "Write, edit, test, and validate automatic check rules and spend limits",
-      "View live invoice scores, tax results, and System Features",
-    ],
-    hidden: "Hidden: Incoming Inbox, Work List, Add Invoice, Invoice Details, Bank Matching, Activity Log, Admin, and Publishing",
-  },
-  "publisher@acme.test": {
-    role: "Rule Publisher (Policy Publisher)",
-    tenant: "Acme Distributors",
-    canDo: [
-      "Review tested rule drafts and publish them live (two-person safety)",
-      "View live invoice scores, tax results, and System Features",
-    ],
-    hidden: "Hidden: Writing rules, Incoming Inbox, Work List, Add Invoice, Invoice Details, Bank Matching, Activity Log, and Admin",
-  },
-  "admin@acme.test": {
-    role: "Workspace Admin",
-    tenant: "Acme Distributors",
-    canDo: [
-      "Add or remove team members, assign roles, and create app keys",
-      "Turn on/off the emergency payment pause and retry failed tasks",
-      "View company-wide invoice metrics and System Features",
-    ],
-    hidden: "Hidden: Incoming Inbox, Work List, Add Invoice, Invoice Details, Bank Matching, Rules, and Activity Log",
-  },
-  "operator@globex.test": {
-    role: "Finance Operator",
-    tenant: "Globex Wholesale (Company 2)",
-    canDo: [
-      "Full operator tools for Globex Wholesale only",
-      "Completely separated from Acme Distributors data",
-    ],
-    hidden: "Cannot see any Acme Distributors invoices, rules, or team data",
-  },
-  "manager@globex.test": {
-    role: "Finance Manager",
-    tenant: "Globex Wholesale (Company 2)",
-    canDo: [
-      "Full manager tools for Globex Wholesale only",
-      "Approve Globex inbox invoices and monitor Globex status",
-    ],
-    hidden: "Cannot see any Acme Distributors data",
-  },
-  "user@globex.test": {
-    role: "Team Member (View Only)",
-    tenant: "Globex Wholesale (Company 2)",
-    canDo: [
-      "Read-only live view of Globex Wholesale invoices and scores",
-    ],
-    hidden: "View-only and completely separated from Acme Distributors",
-  },
-};
 
 function LoginForm() {
   const { setSession } = useSession();
@@ -136,7 +27,6 @@ function LoginForm() {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
 
-  const selectedDetails = PERSONA_DETAILS[subject] ?? PERSONA_DETAILS["operator@acme.test"];
 
   const autoSignedIn = useRef<string | null>(null);
   useEffect(() => {
@@ -213,7 +103,7 @@ function LoginForm() {
                 </span>
               </h1>
               <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)", fontSize: "0.95rem" }}>
-                New invoices land in a separate Incoming Inbox first. Once approved, FinGuard grades completeness, checks GST numbers and tax math, enforces your spending limits, and prepares safe test payments.
+                Vendor bills arrive by email, FinGuard reads the PDF, checks tax and bank details, and a manager approves before anything is paid.
               </p>
             </div>
 
@@ -223,10 +113,10 @@ function LoginForm() {
                   Step 1
                 </div>
                 <h2 className="section-title" style={{ fontSize: "1.05rem" }}>
-                  Incoming Inbox
+                  Bills Arrive by Email
                 </h2>
                 <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
-                  Collects invoices into a separate holding area first so bad bills never enter your main books.
+                  Vendors email PDF bills to your FinGuard inbox. Every detail is read from the PDF automatically.
                 </p>
               </div>
 
@@ -235,10 +125,10 @@ function LoginForm() {
                   Step 2
                 </div>
                 <h2 className="section-title" style={{ fontSize: "1.05rem" }}>
-                  Score &amp; Tax Check
+                  Checked Instantly
                 </h2>
                 <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
-                  Gives every invoice a 0–100 grade (A–D), lists missing info, and verifies GST numbers and tax math.
+                  Each bill gets a 0–100 grade, a GST and tax-math check, and a bank-details check.
                 </p>
               </div>
 
@@ -247,10 +137,10 @@ function LoginForm() {
                   Step 3
                 </div>
                 <h2 className="section-title" style={{ fontSize: "1.05rem" }}>
-                  Role-Based Control
+                  Approved &amp; Paid
                 </h2>
                 <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
-                  Every role sees only its own tools. Clean invoices auto-approve under your company&rsquo;s rules.
+                  A manager approves, your rules decide the payment, and every step is recorded.
                 </p>
               </div>
             </div>
@@ -287,71 +177,46 @@ function LoginForm() {
                 Sign in
               </h2>
               <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)", lineHeight: "1.5" }}>
-                Choose a role to see how each person gets only the screens and actions meant for their job.
+                Demo company: Acme Distributors. Each role sees only the pages for its own job.
               </p>
             </div>
 
             <form onSubmit={signIn} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium uppercase tracking-wider" style={{ color: "var(--muted)" }} htmlFor="persona">
+              <fieldset className="space-y-2">
+                <legend className="mb-2 block text-xs font-medium uppercase tracking-wider" style={{ color: "var(--muted)" }}>
                   Choose a role
-                </label>
-                <select
-                  id="persona"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  className="w-full text-sm"
-                  style={{ background: "var(--surface)" }}
-                >
-                  {PERSONAS.map((p) => (
-                    <option key={p.subject} value={p.subject}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {selectedDetails ? (
-                <div className="card p-4 space-y-3" style={{ background: "var(--surface)", border: "1px solid var(--border)" }}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-sm font-semibold" style={{ color: "var(--text)" }}>
-                      {selectedDetails.role}
-                    </div>
-                    <span
-                      className="text-xs px-2 py-0.5 rounded"
+                </legend>
+                {PERSONAS.map((p) => {
+                  const active = p.subject === subject;
+                  return (
+                    <label
+                      key={p.subject}
+                      className="card flex cursor-pointer items-start gap-3 p-3"
                       style={{
-                        background: "var(--surface-hover)",
-                        color: "var(--text-secondary)",
-                        border: "1px solid var(--border-subtle)",
-                        fontSize: "0.7rem",
+                        background: "var(--surface)",
+                        border: `1px solid ${active ? "var(--accent)" : "var(--border)"}`,
                       }}
                     >
-                      {selectedDetails.tenant}
-                    </span>
-                  </div>
-
-                  <div className="space-y-1.5 pt-1">
-                    <div className="text-xs font-medium uppercase tracking-wider" style={{ color: "var(--muted)", fontSize: "0.72rem" }}>
-                      Included tools
-                    </div>
-                    <ul className="space-y-1 text-xs" style={{ color: "var(--text-secondary)" }}>
-                      {selectedDetails.canDo.map((item, idx) => (
-                        <li key={idx} className="flex items-start gap-1.5">
-                          <span className="flex-shrink-0 font-bold" style={{ color: "var(--pass)" }}>
-                            &bull;
-                          </span>
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="pt-2 border-t text-xs flex items-start gap-1.5" style={{ borderColor: "var(--border-subtle)", color: "var(--review)" }}>
-                    <span className="flex-shrink-0 font-bold">&bull;</span>
-                    <span>{selectedDetails.hidden}</span>
-                  </div>
-                </div>
-              ) : null}
+                      <input
+                        type="radio"
+                        name="persona"
+                        value={p.subject}
+                        checked={active}
+                        onChange={() => setSubject(p.subject)}
+                        style={{ width: "auto", marginTop: "0.2rem" }}
+                      />
+                      <span className="space-y-0.5">
+                        <span className="block text-sm font-semibold" style={{ color: "var(--text)" }}>
+                          {p.label}
+                        </span>
+                        <span className="block text-xs" style={{ color: "var(--text-secondary)" }}>
+                          {p.does}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </fieldset>
 
               <ErrorNote error={error} />
 
@@ -362,7 +227,30 @@ function LoginForm() {
 
             <div className="pt-2">
               <Link href="/how-it-works" className="btn btn-secondary w-full block text-center py-2 text-xs" style={{ textDecoration: "none" }}>
-                See how it works &amp; role guide &rarr;
+                See how it works &rarr;
+              </Link>
+            </div>
+
+            <div
+              className="rounded-lg border p-4 space-y-2"
+              style={{ borderColor: "var(--border)", background: "var(--surface)" }}
+            >
+              <div className="text-xs uppercase tracking-wider" style={{ color: "var(--muted)" }}>
+                Bank &middot; demo
+              </div>
+              <div className="text-sm font-semibold" style={{ color: "var(--text)" }}>
+                Sandbox Settlement Bank
+              </div>
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                A separate bank screen. Bills approved in FinGuard arrive here as payments; when the bank approves
+                one, FinGuard shows &ldquo;Approved by bank&rdquo; straight away.
+              </p>
+              <Link
+                href="/bank"
+                className="btn btn-secondary w-full block text-center py-2 text-xs"
+                style={{ textDecoration: "none" }}
+              >
+                Open the demo bank &rarr;
               </Link>
             </div>
           </div>

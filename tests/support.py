@@ -58,6 +58,12 @@ class _Bound:
     def patch(self, url, **kw):
         return self._call("PATCH", url, **kw)
 
+    def put(self, url, **kw):
+        return self._call("PUT", url, **kw)
+
+    def delete(self, url, **kw):
+        return self._call("DELETE", url, **kw)
+
 
 def actor_for(db, subject, organization_id):
     from backend.identity.service import resolve_user

@@ -22,106 +22,44 @@ export default function HowItWorks() {
       <header>
         <h1 className="page-title">How FinGuard Works</h1>
         <p className="page-description mt-2">
-          A simple, step-by-step system that collects incoming invoices safely, checks their quality and tax math, and enforces strict separation between team roles.
+          FinGuard reads vendor bills from email, checks them, and makes sure a different person approves before anything is paid.
         </p>
       </header>
 
       <section className="space-y-4">
-        <h2 className="section-title">The 6 simple steps</h2>
+        <h2 className="section-title">4 simple steps</h2>
         <ol className="space-y-3">
           <Step
             number={1}
-            title="Invoices arrive in a separate Incoming Inbox"
-            description="Files from watch folders, vendor feeds, or webhooks land in a separate inbox first. Updates to an existing invoice automatically refresh the inbox record without touching your main books."
+            title="Bills arrive by email"
+            description="Vendors email PDF bills to your FinGuard address. Every detail (vendor, GST number, amounts, items, bank account) is read from the attached PDF automatically."
           />
           <Step
             number={2}
-            title="An Operator or Manager approves them to enter"
-            description="Only after someone approves an inbox item does it move into your main invoice list for full checks."
+            title="Each bill is checked"
+            description="A 0–100 completeness score, a GST and tax-math check, and a bank-details check that flags a vendor whose account changed."
           />
           <Step
             number={3}
-            title="Every invoice gets a 0–100 Quality Grade (A–D)"
-            description="FinGuard checks basic info, totals, item details, tax fields, and attached files — and lists anything missing in plain English."
+            title="A manager approves"
+            description="Bills wait in Approvals until the Finance Manager approves or rejects them. The person who receives a bill cannot approve it."
           />
           <Step
             number={4}
-            title="Automatic GST & tax math checks"
-            description="Checks 15-character GST numbers, verifies tax slabs, confirms subtotal + tax = final total, and checks CGST+SGST vs. IGST based on buyer and seller states."
-          />
-          <Step
-            number={5}
-            title="Automatic approval under your company rules"
-            description="Invoices that pass every check and stay inside your spending limits are approved and sent in test mode automatically — bad or duplicate bills are stopped."
-          />
-          <Step
-            number={6}
-            title="Live status & tamper-proof activity log"
-            description="Everyone can see live invoice status, while Auditors and Managers can download a sealed proof pack at any time."
+            title="Rules decide the payment, and everything is recorded"
+            description="Approved bills inside your rules go on to payment; the rest are stopped. Every step is saved in a history the Auditor can export."
           />
         </ol>
       </section>
 
       <section className="space-y-4">
-        <h2 className="section-title">Who sees what (Role Separation)</h2>
-        <p className="page-description">
-          Every role only sees the menus, pages, and buttons needed for its own work.
-        </p>
+        <h2 className="section-title">Who sees what</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <RoleCard
-            title="Finance Operator"
-            items={[
-              "Incoming Inbox (sync, send, approve/reject) & Add Invoice",
-              "Work List & Invoice Details (fix fields, run checks, send payments)",
-              "Bank Matching (upload CSVs & confirm matches)",
-            ]}
-          />
-          <RoleCard
-            title="Finance Manager"
-            items={[
-              "Approve inbox invoices, clear review flags, and confirm bank matches",
-              "View Activity Log & download proof/matching reports",
-              "Turn on/off the emergency payment pause and monitor tasks",
-            ]}
-          />
-          <RoleCard
-            title="Team Member (View Only)"
-            items={[
-              "View All Invoices, Quality & Tax, Incoming Inbox, and Invoice Details",
-              "Zero edit, upload, or payment buttons",
-            ]}
-          />
-          <RoleCard
-            title="Auditor (View & Export)"
-            items={[
-              "Read the Activity Log and download sealed proof packs",
-              "View invoices, rules, and bank matches (plus CSV export) — zero edits",
-            ]}
-          />
-          <RoleCard
-            title="Rule Writer (Policy Author)"
-            items={[
-              "Write, validate, and test automatic rules and spend limits",
-              "View live invoice scores, tax checks, and System Features",
-              "Cannot publish rules or touch inbox, uploads, cases, or bank matching",
-            ]}
-          />
-          <RoleCard
-            title="Rule Publisher (Policy Publisher)"
-            items={[
-              "Review tested rule drafts and turn them live (two-person safety)",
-              "View live invoice scores, tax checks, and System Features",
-              "Cannot write rules or touch inbox, uploads, cases, or bank matching",
-            ]}
-          />
-          <RoleCard
-            title="Workspace Admin"
-            items={[
-              "Manage team members, roles, app keys, background tasks & Emergency Pause",
-              "View company-wide invoice scores and System Features",
-              "Cannot edit invoices, rules, bank matches, or audit records",
-            ]}
-          />
+          <RoleCard title="Finance Operator" items={["Inbox: receive bills by email or upload", "Bills and Bank Details (view)"]} />
+          <RoleCard title="Finance Manager" items={["Approvals: approve or reject bills", "Bills, Bank Details and History"]} />
+          <RoleCard title="Policy Author" items={["Rules: write and test the payment rules", "Cannot publish its own rules"]} />
+          <RoleCard title="Auditor" items={["Bills, Bank Details and History", "Read only: changes nothing"]} />
+          <RoleCard title="Admin" items={["Settings: team members and the payment pause", "Rules: publishes rules the Policy Author wrote"]} />
         </div>
       </section>
     </div>

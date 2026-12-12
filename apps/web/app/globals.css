@@ -933,6 +933,166 @@ tbody tr:last-child td {
   letter-spacing: 0.08em;
 }
 
+/* ── Live streaming & channel badges ────────────────────────────────── */
+@keyframes livePulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes liveRowFlash {
+  0% {
+    background-color: color-mix(in srgb, var(--pass-bg) 95%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  border: 1.5px solid var(--pass);
+  background: var(--pass-bg);
+  color: var(--pass);
+}
+
+.live-pill--sync {
+  border-color: var(--review);
+  background: var(--review-bg);
+  color: var(--review);
+}
+
+.live-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: currentColor;
+  animation: livePulse 1.6s ease-in-out infinite;
+}
+
+.channel-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.08rem 0.45rem;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.channel-badge--live {
+  border-color: var(--pass);
+  background: var(--pass-bg);
+  color: var(--pass);
+}
+
+.channel-badge--webhook {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+}
+
+.channel-badge--demo {
+  border-style: dashed;
+  border-color: var(--muted);
+  color: var(--muted);
+  background: transparent;
+}
+
+.channel-badge--neutral {
+  border-color: var(--border);
+  color: var(--text-secondary);
+  background: var(--surface-hover);
+}
+
+.channel-dot {
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.live-row-flash {
+  animation: liveRowFlash 3.5s ease-out;
+}
+
+.extractor-panel {
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 1.1rem;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.raw-source-box {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-secondary);
+  max-height: 17rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+}
+
+.dropzone {
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem;
+  background: color-mix(in srgb, var(--bg) 50%, var(--surface));
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.dropzone:hover,
+.dropzone--active {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+}
+
+.kpi-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.kpi-card-value {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 1.4rem + 1.1vw, 2.5rem);
+  font-weight: 900;
+  line-height: 1.02;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── Motion preferences ─────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *,

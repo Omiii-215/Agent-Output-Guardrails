@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
-import { formatRoles, hasCap } from "@/lib/access";
+import { useQuery } from "@tanstack/react-query";
+import { api, API_URL } from "@/lib/api";
+import { canReceiveBills, hasCap } from "@/lib/access";
+import { useLiveIntakeStream } from "@/lib/live-stream";
 import { useMe } from "@/components/Shell";
+import { ChannelBadge, LivePulseBadge } from "@/components/LiveExtractionInspector";
 import {
   BankStatusBadge,
   ErrorNote,
@@ -15,7 +17,6 @@ import {
   PaymentTracker,
   QualityBadge,
   Section,
-  SimulationTag,
   Status,
 } from "@/components/ui";
 
@@ -32,8 +33,8 @@ const STAGE_OPTIONS = [
   { value: "BLOCKED", label: "Stopped by Rules" },
   { value: "NEEDS_ATTENTION", label: "Needs Fix / Stopped / Bank Rejected (all)" },
   { value: "AUTO_APPROVED", label: "Auto-Approved · Ready for Bank" },
-  { value: "PAYMENT_PROCESSING", label: "At Bank · Processing" },
-  { value: "SETTLED", label: "Paid & Confirmed by Bank" },
+  { value: "PAYMENT_PROCESSING", label: "Waiting for Bank" },
+  { value: "SETTLED", label: "Approved by Bank" },
   { value: "PAYMENT_FAILED", label: "Rejected by Bank" },
   { value: "PAYMENT_REVERSED", label: "Reversed by Bank" },
   { value: "BANK_REJECTED", label: "Bank Rejected / Reversed (all)" },
@@ -59,37 +60,36 @@ const GST_OPTIONS = [
 
 function InvoiceStatusInner() {
   const searchParams = useSearchParams();
-  const qc = useQueryClient();
   const me = useMe();
   const caps = me.data?.capabilities;
   const canCase = hasCap(caps, "case.read");
   const canIntakeRead = hasCap(caps, "intake.read");
   const canIntakeAllow = hasCap(caps, "intake.allow");
-  const canOperate = hasCap(caps, "intent.create");
+  const inboxHref = canIntakeAllow ? "/approvals" : canReceiveBills(caps) ? "/intake" : null;
   const [stage, setStage] = useState(searchParams.get("stage") ?? "");
   const [qualityTier, setQualityTier] = useState(searchParams.get("quality_tier") ?? "");
   const [gstStatus, setGstStatus] = useState(searchParams.get("gst_status") ?? "");
   const [search, setSearch] = useState("");
+  const [liveOnly, setLiveOnly] = useState(false);
   const [viewMode, setViewMode] = useState<"table" | "segregated">("table");
   const [expanded, setExpanded] = useState<string | null>(null);
 
+  const stream = useLiveIntakeStream(canIntakeRead);
+
   const toggleStage = (next: string) => setStage((cur) => (cur === next ? "" : next));
-  const refreshAll = () => {
-    qc.invalidateQueries({ queryKey: ["invoices-status"] });
-    qc.invalidateQueries({ queryKey: ["invoices-status-overview"] });
-  };
 
   const query = useQuery({
-    queryKey: ["invoices-status", stage, qualityTier, gstStatus, search],
+    queryKey: ["invoices-status", stage, qualityTier, gstStatus, search, liveOnly],
     queryFn: () => {
       const params = new URLSearchParams();
       if (stage) params.set("stage", stage);
       if (qualityTier) params.set("quality_tier", qualityTier);
       if (gstStatus) params.set("gst_status", gstStatus);
       if (search.trim()) params.set("search", search.trim());
+      if (liveOnly) params.set("live_only", "true");
       return api<any>(`/v1/invoices/status?${params}`);
     },
-    refetchInterval: 5000,
+    refetchInterval: 4000,
   });
 
   const data = query.data;
@@ -98,26 +98,29 @@ function InvoiceStatusInner() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">All Invoices</h1>
-          <p className="page-description mt-1">
-            Live status, quality score, and tax check for every invoice in your company.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="page-title">All Bills</h1>
+          {canIntakeRead ? <LivePulseBadge connected={stream.connected} label="LIVE" /> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="stamp">{formatRoles(me.data?.roles)}</span>
+          <button
+            className={`btn text-xs ${liveOnly ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => setLiveOnly(!liveOnly)}
+          >
+            {liveOnly ? `Live (${summary?.live_channel_count ?? 0})` : "Live Only"}
+          </button>
           <button
             className={`btn text-xs ${viewMode === "table" ? "btn-primary" : "btn-secondary"}`}
             onClick={() => setViewMode("table")}
           >
-            List View
+            List
           </button>
           <button
             className={`btn text-xs ${viewMode === "segregated" ? "btn-primary" : "btn-secondary"}`}
             onClick={() => setViewMode("segregated")}
           >
-            Grouped by Grade
+            By Grade
           </button>
         </div>
       </div>
@@ -146,17 +149,17 @@ function InvoiceStatusInner() {
           onClick={() => toggleStage("AUTO_APPROVED")}
         />
         <MiniStat
-          label="At Bank · Processing"
+          label="Waiting for Bank"
           value={summary?.in_bank_processing_count}
-          hint="Waiting bank reply"
+          hint="Open the bank portal to approve"
           tone="review"
           active={stage === "PAYMENT_PROCESSING"}
           onClick={() => toggleStage("PAYMENT_PROCESSING")}
         />
         <MiniStat
-          label="Paid by Bank"
+          label="Approved by Bank"
           value={summary?.bank_settled_count}
-          hint="Confirmed settled"
+          hint="Paid to vendor"
           tone="pass"
           active={stage === "SETTLED"}
           onClick={() => toggleStage("SETTLED")}
@@ -176,18 +179,18 @@ function InvoiceStatusInner() {
       </div>
 
       {/* Filter Box */}
-      <Section title="Find Invoices" subtitle="Filter by keyword, bank/payment stage, quality grade, or tax check.">
+      <div className="card">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-xs font-medium space-y-1">
             <span>Search</span>
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Invoice #, seller, GST #, or bank ref"
+              placeholder="Invoice #, vendor, or GST #"
             />
           </label>
           <label className="text-xs font-medium space-y-1">
-            <span>Payment &amp; Bank Stage</span>
+            <span>Status</span>
             <select value={stage} onChange={(e) => setStage(e.target.value)}>
               {STAGE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -197,7 +200,7 @@ function InvoiceStatusInner() {
             </select>
           </label>
           <label className="text-xs font-medium space-y-1">
-            <span>Quality Grade</span>
+            <span>Grade</span>
             <select value={qualityTier} onChange={(e) => setQualityTier(e.target.value)}>
               {TIER_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -217,17 +220,18 @@ function InvoiceStatusInner() {
             </select>
           </label>
         </div>
-      </Section>
+      </div>
 
       <ErrorNote error={query.error} />
       {query.isLoading ? <Loading /> : null}
 
       {!query.isLoading && viewMode === "table" ? (
-        <Section title={`Invoice List (${items.length})`} subtitle="Click Breakdown on any row to see what passed and what is missing.">
+        <Section title={`Bills (${items.length})`}>
           <div className="table-wrap">
             <table className="text-sm">
               <thead>
                 <tr>
+                  <th>Channel</th>
                   <th>Invoice</th>
                   <th>Seller</th>
                   <th>Amount</th>
@@ -242,14 +246,18 @@ function InvoiceStatusInner() {
                 {items.map((row) => {
                   const key = row.invoice_id ?? row.intake_id;
                   const isOpen = expanded === key;
+                  const flashed = !!(row.intake_id && stream.flashedIds[row.intake_id]);
                   return (
                     <Fragment key={key}>
-                      <tr>
+                      <tr className={flashed ? "live-row-flash" : undefined}>
+                        <td>
+                          <ChannelBadge channel={row.source_channel} compact />
+                        </td>
                         <td className="font-medium">
                           {row.case_id && canCase ? (
                             <Link href={`/cases/${row.case_id}`}>{row.invoice_number}</Link>
-                          ) : !row.case_id && canIntakeRead ? (
-                            <Link href="/intake">{row.invoice_number}</Link>
+                          ) : !row.case_id && inboxHref ? (
+                            <Link href={inboxHref}>{row.invoice_number}</Link>
                           ) : (
                             <span>{row.invoice_number}</span>
                           )}
@@ -306,12 +314,8 @@ function InvoiceStatusInner() {
                                 Open &rarr;
                               </Link>
                             ) : !row.case_id && canIntakeAllow ? (
-                              <Link href="/intake" className="btn btn-primary text-xs" style={{ textDecoration: "none" }}>
-                                Approve &rarr;
-                              </Link>
-                            ) : !row.case_id && canIntakeRead ? (
-                              <Link href="/intake" className="btn text-xs" style={{ textDecoration: "none" }}>
-                                Inbox &rarr;
+                              <Link href="/approvals" className="btn btn-primary text-xs" style={{ textDecoration: "none" }}>
+                                Go to Approvals &rarr;
                               </Link>
                             ) : null}
                           </div>
@@ -319,8 +323,8 @@ function InvoiceStatusInner() {
                       </tr>
                       {isOpen ? (
                         <tr>
-                          <td colSpan={8} style={{ background: "var(--bg)" }}>
-                            <ExpandedDiagnostics row={row} canOperate={canOperate} onUpdated={refreshAll} />
+                          <td colSpan={9} style={{ background: "var(--bg)" }}>
+                            <ExpandedDiagnostics row={row} />
                           </td>
                         </tr>
                       ) : null}
@@ -329,7 +333,7 @@ function InvoiceStatusInner() {
                 })}
                 {items.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="muted py-6 text-center">
+                    <td colSpan={9} className="muted py-6 text-center">
                       No invoices match these filters.
                     </td>
                   </tr>
@@ -365,8 +369,8 @@ function InvoiceStatusInner() {
                               <Link href={`/cases/${row.case_id}`} className="font-semibold text-sm">
                                 {row.invoice_number}
                               </Link>
-                            ) : !row.case_id && canIntakeRead ? (
-                              <Link href="/intake" className="font-semibold text-sm">
+                            ) : !row.case_id && inboxHref ? (
+                              <Link href={inboxHref} className="font-semibold text-sm">
                                 {row.invoice_number}
                               </Link>
                             ) : (
@@ -417,23 +421,10 @@ function InvoiceStatusInner() {
   );
 }
 
-function ExpandedDiagnostics({
-  row,
-  canOperate,
-  onUpdated,
-}: {
-  row: any;
-  canOperate: boolean;
-  onUpdated: () => void;
-}) {
+function ExpandedDiagnostics({ row }: { row: any }) {
   const dims: any[] = row.quality_report?.dimensions ?? [];
   const missing: any[] = row.missing_details ?? [];
   const gstChecks: any[] = row.gst_report?.checks ?? [];
-  const advance = useMutation({
-    mutationFn: (state: string) =>
-      api(`/v1/simulator/intents/${row.intent_id}/advance`, { method: "POST", json: { state } }),
-    onSuccess: () => setTimeout(onUpdated, 1200),
-  });
 
   return (
     <div className="space-y-4 p-3">
@@ -458,30 +449,18 @@ function ExpandedDiagnostics({
         {row.payment_reason ? (
           <p className="text-xs muted">Latest bank/payment note: {row.payment_reason}</p>
         ) : null}
-        {canOperate && row.payment_state === "ACCEPTED" && row.intent_id ? (
+        {row.payment_state === "ACCEPTED" ? (
           <div
             className="flex flex-wrap items-center gap-2 pt-2 border-t text-xs"
             style={{ borderColor: "var(--border-subtle)" }}
           >
-            <SimulationTag />
-            <span className="muted">Simulate bank confirmation:</span>
-            <button
-              className="btn btn-primary text-xs"
-              disabled={advance.isPending}
-              onClick={() => advance.mutate("SETTLED")}
-            >
-              Bank Confirms Paid
-            </button>
-            <button
-              className="btn btn-secondary text-xs"
-              disabled={advance.isPending}
-              onClick={() => advance.mutate("FAILED")}
-            >
-              Bank Rejects Payment
-            </button>
+            <span className="live-dot" aria-hidden />
+            <span className="muted">Waiting for the bank to approve this payment. This page updates as soon as it does.</span>
+            <a href={`${API_URL}/bank`} target="_blank" rel="noreferrer" className="underline">
+              Open bank portal &#8599;
+            </a>
           </div>
         ) : null}
-        <ErrorNote error={advance.error} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

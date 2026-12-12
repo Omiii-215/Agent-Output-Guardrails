@@ -181,17 +181,24 @@ def test_strict_role_feature_segregation(world):
     assert op.get("/v1/members").status_code == 403
     assert op.get("/v1/operations/jobs").status_code == 403
 
-    # Org admin: members, jobs, emergency stop & controls — no cases, intake, recon, policies, audit
+    # Org admin: team, jobs, emergency stop and publishing rules — no cases, intake, recon, audit
     admin = world.acme_as("admin")
     assert admin.get("/v1/members").status_code == 200
     assert admin.get("/v1/operations/jobs").status_code == 200
     assert admin.get("/v1/actions/controls").status_code == 200
     assert admin.get("/v1/invoices/status").status_code == 200
+    assert admin.get("/v1/policies").status_code == 200
     assert admin.get("/v1/cases").status_code == 403
     assert admin.get("/v1/intake/overview").status_code == 403
     assert admin.get("/v1/reconciliation/matches").status_code == 403
-    assert admin.get("/v1/policies").status_code == 403
     assert admin.get("/v1/audit/events").status_code == 403
+
+    # Receiving a bill and approving it are different jobs: operator receives, manager approves.
+    missing = "00000000-0000-0000-0000-000000000000"
+    assert op.post(f"/v1/intake/invoices/{missing}/allow", json={}).status_code == 403
+    assert op.post(f"/v1/beneficiaries/{missing}/verification", json={}).status_code == 403
+    manager = world.acme_as("manager")
+    assert manager.post(f"/v1/intake/invoices/{missing}/allow", json={}).status_code == 404
 
     # Standard user: read-only status/intake/cases — no recon, policies, audit, or admin
     usr = world.acme_as("user")

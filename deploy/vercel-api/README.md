@@ -20,5 +20,6 @@ Environment variables (Vercel project settings): `FINGUARD_ENV=development`,
 `FINGUARD_INLINE_JOBS=true`, `FINGUARD_WEB_ORIGIN` (the dashboard URL),
 `FINGUARD_MAX_UPLOAD_BYTES=4000000` (Vercel request limit), and random values
 for `FINGUARD_OBJECT_GRANT_SECRET`, `FINGUARD_FIELD_ENCRYPTION_KEY` and
-`FINGUARD_SIMULATOR_WEBHOOK_SECRET`. Migrations run once from a workstation with
+`FINGUARD_SIMULATOR_WEBHOOK_SECRET`. Set `FINGUARD_BANK_PORTAL_KEY` to the access
+key bank officers type into the bank portal at `<API URL>/bank`. Migrations run once from a workstation with
 `scripts/db_bootstrap.py` using the owner URL.

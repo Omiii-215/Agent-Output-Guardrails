@@ -34,11 +34,11 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
     "place_of_supply": re.compile(r"Place\s+of\s+Supply\s*[:\-]?\s*([A-Za-z0-9 &\-]{2,40})", re.I),
     "subtotal": re.compile(r"Sub\s*total\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
     "tax": re.compile(
-        r"(?:Total\s+)?(?:GST|Tax)\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I
+        r"\b(?:Total\s+)?(?:GST|Tax)\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I
     ),
-    "cgst": re.compile(r"CGST\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
-    "sgst": re.compile(r"SGST\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
-    "igst": re.compile(r"IGST\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
+    "cgst": re.compile(r"\bCGST\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
+    "sgst": re.compile(r"\bSGST\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
+    "igst": re.compile(r"\bIGST\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
     "total": re.compile(r"Grand\s*Total\s*[:\-]?\s*(?:[A-Z]{3}|Rs\.?|₹)?\s*([\d,]+\.\d{2})", re.I),
 }
 # ISO codes the platform accepts; a bare "$" is ambiguous (USD, SGD, ...) so it is ignored.

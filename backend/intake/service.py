@@ -1,7 +1,8 @@
-"""Intake service: manage sources, inspect collected records, allow & process into core DB.
+"""Intake service: manage live connectors, inspect collected records, allow & process into core DB.
 
 Collected invoices stay isolated inside ``runtime.intake_db`` until explicitly
-allowed (`allow_and_process` / `allow_batch`). Once allowed, the service:
+allowed (`allow_and_process` / `allow_batch`) or auto-approved by an explicitly
+enabled live connector. Once allowed, the service:
   1. Ensures vendor & bank details exist in the core database
   2. Stores and scans the source document in the evidence store
   3. Creates (or updates as a new immutable version) the Case & Invoice
@@ -15,8 +16,10 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import threading
 import uuid
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
@@ -37,14 +40,68 @@ from backend.persistence import jobs
 from backend.policies import service as policies
 from backend.telemetry import audit
 
-from .collector import run_source_collection, upsert_collected_invoice
-from .models import CollectedInvoice, CollectedStatus, IntakeCollectionRun, IntakeSource
+from .collector import WEBHOOK_SOURCE_TYPES, run_source_collection, upsert_collected_invoice
+from .demo_mailbox import (
+    DEMO_EMAIL_SCENARIOS,
+    provision_ethereal_mailbox,
+    provision_mailtm_mailbox,
+    send_demo_invoice_email,
+)
+from .events import emit_event
+from .extractor import extract_live_invoice
+from .gmail import (
+    DEFAULT_GMAIL_QUERY,
+    _maybe_auto_approve_source_record,
+    decrypt_source_credentials,
+    encrypt_source_credentials,
+    parse_mime_message,
+    test_gmail_api_connection,
+    test_gmail_imap_connection,
+)
+from .models import (
+    CollectedInvoice,
+    CollectedStatus,
+    IntakeCollectionRun,
+    IntakeSource,
+)
+from .webhooks import (
+    decrypt_webhook_secret,
+    generate_webhook_secret,
+    generate_webhook_token,
+)
 
 if TYPE_CHECKING:
     from backend.runtime import Runtime
 
 log = logging.getLogger("finguard.intake")
 _SERVERLESS_SEED_LOCK = threading.Lock()
+
+SUPPORTED_SOURCE_TYPES = frozenset(
+    {
+        "WATCH_FOLDER",
+        "VENDOR_PORTAL",
+        "EMAIL_INBOX",
+        "DEMO_MAILBOX",
+        "PUBLIC_MAILBOX",
+        "GMAIL_IMAP",
+        "GMAIL_API",
+        "API_WEBHOOK",
+        "STRIPE_WEBHOOK",
+        "RAZORPAY_WEBHOOK",
+        "EMAIL_WEBHOOK",
+        "ERP_WEBHOOK",
+        "SLACK_WEBHOOK",
+        "ERP_FEED",
+    }
+)
+
+
+def _ensure_webhook_credentials(rt: Runtime, src: IntakeSource) -> None:
+    if src.source_type in WEBHOOK_SOURCE_TYPES:
+        if not src.webhook_token:
+            src.webhook_token = generate_webhook_token()
+        if not src.webhook_secret_enc:
+            src.webhook_secret_enc = rt.cipher.encrypt(generate_webhook_secret())
 
 
 def ensure_default_sources(
@@ -55,25 +112,28 @@ def ensure_default_sources(
         (
             "Watch Folder (Local Inbox)",
             "WATCH_FOLDER",
+            "watch_folder",
             {"folder": str(rt.settings.intake_watch_root / slug), "auto_poll": True},
             15,
         ),
         (
             "Vendor Portal Auto-Feed",
             "VENDOR_PORTAL",
+            "demo_feed",
             {"auto_poll": False, "feed": "synthetic-gst-vendors"},
             60,
         ),
         (
             "ERP / Email API Webhook",
             "API_WEBHOOK",
-            {"endpoint": "/v1/intake/collect"},
+            "custom_webhook",
+            {"endpoint": "/v1/intake/collect", "require_signature": False},
             60,
         ),
     ]
     out: list[IntakeSource] = []
     with rt.intake_db.session() as session:
-        for name, stype, cfg, interval in defaults:
+        for name, stype, provider, cfg, interval in defaults:
             existing = session.scalars(
                 select(IntakeSource).where(
                     IntakeSource.organization_id == organization_id,
@@ -85,12 +145,19 @@ def ensure_default_sources(
                     organization_id=organization_id,
                     name=name,
                     source_type=stype,
+                    provider=provider,
                     config=cfg,
                     enabled=True,
                     poll_interval_seconds=interval,
                     created_by="system:onboarding",
                 )
+                _ensure_webhook_credentials(rt, existing)
                 session.add(existing)
+                session.flush()
+            else:
+                _ensure_webhook_credentials(rt, existing)
+                if not existing.provider:
+                    existing.provider = provider
                 session.flush()
             out.append(existing)
     return out
@@ -112,6 +179,12 @@ def ensure_serverless_seeded(rt: Runtime, organization_id: uuid.UUID) -> None:
                     log.exception("serverless cold-start vendor portal seed failed")
 
 
+def _require_approval_rights_for_auto_approve(actor: Actor, auto_approve: bool | None) -> None:
+    """Letting the system approve bills on its own is an approval decision: managers only."""
+    if auto_approve:
+        actor.require(Capability.INTAKE_ALLOW)
+
+
 def create_source(
     rt: Runtime,
     actor: Actor,
@@ -119,17 +192,22 @@ def create_source(
     name: str,
     source_type: str,
     config: dict[str, Any] | None = None,
+    credentials: dict[str, Any] | None = None,
+    provider: str | None = None,
+    auto_approve: bool = False,
     poll_interval_seconds: int = 30,
-) -> IntakeSource:
+    webhook_secret: str | None = None,
+) -> tuple[IntakeSource, str | None]:
+    """Create a live Gmail, Webhook, Watch Folder, or feed source.
+
+    Returns ``(source, plain_secret)``.
+    """
     actor.require(Capability.INTAKE_MANAGE)
-    if source_type not in (
-        "WATCH_FOLDER",
-        "VENDOR_PORTAL",
-        "EMAIL_INBOX",
-        "API_WEBHOOK",
-        "ERP_FEED",
-    ):
+    _require_approval_rights_for_auto_approve(actor, auto_approve)
+    if source_type not in SUPPORTED_SOURCE_TYPES:
         raise InvalidInput("Unsupported intake source_type", code="INVALID_SOURCE_TYPE")
+
+    plain_secret: str | None = None
     with rt.intake_db.session() as session:
         dup = session.scalars(
             select(IntakeSource).where(
@@ -139,29 +217,549 @@ def create_source(
         ).first()
         if dup is not None:
             raise Conflict("An intake source with this name already exists", code="SOURCE_EXISTS")
+
+        clean_cfg = dict(config or {})
+        creds_enc: str | None = None
+        if credentials:
+            creds_enc = encrypt_source_credentials(rt, credentials)
+            if credentials.get("email") and not clean_cfg.get("email"):
+                clean_cfg["email"] = str(credentials["email"]).strip()
+
+        token: str | None = None
+        secret_enc: str | None = None
+        if source_type in WEBHOOK_SOURCE_TYPES:
+            token = generate_webhook_token()
+            plain_secret = (webhook_secret or "").strip() or generate_webhook_secret()
+            secret_enc = rt.cipher.encrypt(plain_secret)
+
         src = IntakeSource(
             organization_id=actor.organization_id,
             name=name,
             source_type=source_type,
-            config=dict(config or {}),
+            provider=provider or source_type.lower(),
+            config=clean_cfg,
+            webhook_token=token,
+            webhook_secret_enc=secret_enc,
+            credentials_enc=creds_enc,
+            auto_approve=auto_approve,
             enabled=True,
             poll_interval_seconds=poll_interval_seconds,
             created_by=actor.subject,
         )
         session.add(src)
         session.flush()
+        return src, plain_secret
+
+
+def update_source(
+    rt: Runtime,
+    actor: Actor,
+    source_id: uuid.UUID,
+    *,
+    name: str | None = None,
+    config: dict[str, Any] | None = None,
+    credentials: dict[str, Any] | None = None,
+    enabled: bool | None = None,
+    auto_approve: bool | None = None,
+    poll_interval_seconds: int | None = None,
+) -> IntakeSource:
+    actor.require(Capability.INTAKE_MANAGE)
+    _require_approval_rights_for_auto_approve(actor, auto_approve)
+    with rt.intake_db.session() as session:
+        src = session.scalars(
+            select(IntakeSource).where(
+                IntakeSource.id == source_id,
+                IntakeSource.organization_id == actor.organization_id,
+            )
+        ).first()
+        if src is None:
+            raise NotFound("Intake source not found", code="NOT_FOUND")
+        if name is not None:
+            src.name = name
+        if config is not None:
+            merged = dict(src.config or {})
+            merged.update(config)
+            src.config = merged
+        if credentials is not None:
+            existing_creds = decrypt_source_credentials(rt, src)
+            existing_creds.update({k: v for k, v in credentials.items() if v not in (None, "")})
+            src.credentials_enc = encrypt_source_credentials(rt, existing_creds)
+            if existing_creds.get("email"):
+                merged = dict(src.config or {})
+                merged["email"] = str(existing_creds["email"]).strip()
+                src.config = merged
+        if enabled is not None:
+            src.enabled = enabled
+        if auto_approve is not None:
+            src.auto_approve = auto_approve
+        if poll_interval_seconds is not None:
+            src.poll_interval_seconds = poll_interval_seconds
+        src.updated_at = utcnow()
+        session.flush()
         return src
+
+
+def delete_source(rt: Runtime, actor: Actor, source_id: uuid.UUID) -> None:
+    actor.require(Capability.INTAKE_MANAGE)
+    with rt.intake_db.session() as session:
+        src = session.scalars(
+            select(IntakeSource).where(
+                IntakeSource.id == source_id,
+                IntakeSource.organization_id == actor.organization_id,
+            )
+        ).first()
+        if src is None:
+            raise NotFound("Intake source not found", code="NOT_FOUND")
+        session.delete(src)
+        session.flush()
+
+
+def rotate_webhook_secret(
+    rt: Runtime, actor: Actor, source_id: uuid.UUID
+) -> tuple[IntakeSource, str]:
+    actor.require(Capability.INTAKE_MANAGE)
+    new_secret = generate_webhook_secret()
+    with rt.intake_db.session() as session:
+        src = session.scalars(
+            select(IntakeSource).where(
+                IntakeSource.id == source_id,
+                IntakeSource.organization_id == actor.organization_id,
+            )
+        ).first()
+        if src is None:
+            raise NotFound("Intake source not found", code="NOT_FOUND")
+        if src.source_type not in WEBHOOK_SOURCE_TYPES:
+            raise InvalidInput("Only webhook sources have signing secrets", code="NOT_A_WEBHOOK")
+        if not src.webhook_token:
+            src.webhook_token = generate_webhook_token()
+        src.webhook_secret_enc = rt.cipher.encrypt(new_secret)
+        src.updated_at = utcnow()
+        session.flush()
+        return src, new_secret
+
+
+def reveal_webhook_secret(
+    rt: Runtime, actor: Actor, source_id: uuid.UUID
+) -> tuple[IntakeSource, str]:
+    actor.require(Capability.INTAKE_MANAGE)
+    with rt.intake_db.session() as session:
+        src = session.scalars(
+            select(IntakeSource).where(
+                IntakeSource.id == source_id,
+                IntakeSource.organization_id == actor.organization_id,
+            )
+        ).first()
+        if src is None:
+            raise NotFound("Intake source not found", code="NOT_FOUND")
+        if src.source_type not in WEBHOOK_SOURCE_TYPES:
+            raise InvalidInput("Only webhook sources have signing secrets", code="NOT_A_WEBHOOK")
+        _ensure_webhook_credentials(rt, src)
+        session.flush()
+        secret = decrypt_webhook_secret(rt, src) or ""
+        return src, secret
+
+
+def test_source_connection(
+    rt: Runtime,
+    actor: Actor,
+    source_id: uuid.UUID,
+) -> dict[str, Any]:
+    """Run a live diagnostic connection check on a Gmail, IMAP, Webhook, or Folder source."""
+    actor.require(Capability.INTAKE_MANAGE)
+    with rt.intake_db.session() as session:
+        src = session.scalars(
+            select(IntakeSource).where(
+                IntakeSource.id == source_id,
+                IntakeSource.organization_id == actor.organization_id,
+            )
+        ).first()
+        if src is None:
+            raise NotFound("Intake source not found", code="NOT_FOUND")
+
+    if src.source_type in ("GMAIL_IMAP", "EMAIL_INBOX", "DEMO_MAILBOX"):
+        creds = decrypt_source_credentials(rt, src)
+        email_addr = (creds.get("email") or src.config.get("email") or "").strip()
+        app_password = (creds.get("app_password") or creds.get("password") or "").strip()
+        if not email_addr or not app_password:
+            raise InvalidInput("Email address and password are required to test IMAP.")
+        return test_gmail_imap_connection(
+            email_address=email_addr,
+            app_password=app_password,
+            imap_host=str(src.config.get("imap_host") or "imap.gmail.com"),
+            imap_port=int(src.config.get("imap_port") or 993),
+            mailbox=str(src.config.get("mailbox") or "INBOX"),
+            search_query=str(src.config.get("search_query") or DEFAULT_GMAIL_QUERY),
+            since_days=int(src.config.get("since_days") or 30),
+        )
+    if src.source_type == "PUBLIC_MAILBOX":
+        return {
+            "ok": True,
+            "provider": "PUBLIC_MAILBOX",
+            "account": src.config.get("email"),
+        }
+    if src.source_type == "GMAIL_API":
+        creds = decrypt_source_credentials(rt, src)
+        return test_gmail_api_connection(
+            rt,
+            creds=creds,
+            search_query=str(src.config.get("search_query") or DEFAULT_GMAIL_QUERY),
+        )
+    if src.source_type in WEBHOOK_SOURCE_TYPES:
+        return {
+            "ok": True,
+            "provider": src.source_type,
+            "webhook_path": f"/v1/webhooks/intake/{src.webhook_token}",
+            "signature_required": bool(src.config.get("require_signature", False)),
+            "auto_approve": src.auto_approve,
+        }
+    if src.source_type == "WATCH_FOLDER":
+        folder = Path(
+            src.config.get("folder") or (rt.settings.intake_watch_root / str(src.organization_id))
+        )
+        folder.mkdir(parents=True, exist_ok=True)
+        files = [p.name for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")]
+        return {
+            "ok": True,
+            "provider": "WATCH_FOLDER",
+            "folder": str(folder),
+            "file_count": len(files),
+        }
+    return {"ok": True, "provider": src.source_type}
+
+
+def list_demo_scenarios() -> list[dict[str, str]]:
+    return [
+        {
+            "key": k,
+            "label": v["label"],
+            "description": v["description"],
+            "subject": v["subject"],
+            "sender": v["sender"],
+            "has_pdf": "yes" if v.get("pdf") else "no",
+        }
+        for k, v in DEMO_EMAIL_SCENARIOS.items()
+    ]
+
+
+def setup_demo_mailbox(
+    rt: Runtime,
+    actor: Actor,
+    *,
+    mode: str = "ethereal",
+    auto_approve: bool = False,
+    recreate: bool = False,
+) -> IntakeSource:
+    """Provision a real live demo email inbox (Ethereal SMTP+IMAP or Mail.tm public address)."""
+    actor.require(Capability.INTAKE_MANAGE)
+    _require_approval_rights_for_auto_approve(actor, auto_approve)
+    if mode not in ("ethereal", "public"):
+        raise InvalidInput("mode must be 'ethereal' or 'public'", code="INVALID_MODE")
+
+    target_type = "DEMO_MAILBOX" if mode == "ethereal" else "PUBLIC_MAILBOX"
+    default_name = (
+        "Live Demo Inbox (Auto-Fetch)"
+        if mode == "ethereal"
+        else "Public Receiving Email (Send from Gmail)"
+    )
+
+    with rt.intake_db.session() as session:
+        existing = session.scalars(
+            select(IntakeSource).where(
+                IntakeSource.organization_id == actor.organization_id,
+                IntakeSource.source_type == target_type,
+            )
+        ).first()
+        if existing is not None and not recreate:
+            existing.enabled = True
+            existing.auto_approve = auto_approve
+            existing.poll_interval_seconds = 4
+            cfg = dict(existing.config or {})
+            cfg["auto_poll"] = True
+            existing.config = cfg
+            existing.updated_at = utcnow()
+            session.flush()
+            return existing
+
+    if mode == "ethereal":
+        acct = provision_ethereal_mailbox()
+        config = {
+            "email": acct["email"],
+            "imap_host": acct["imap_host"],
+            "imap_port": acct["imap_port"],
+            "smtp_host": acct["smtp_host"],
+            "smtp_port": acct["smtp_port"],
+            "mailbox": "INBOX",
+            "webmail_url": acct["webmail_url"],
+            "auto_poll": True,
+        }
+        creds = {"email": acct["email"], "password": acct["password"]}
+        provider = "ethereal_demo"
+    else:
+        acct = provision_mailtm_mailbox()
+        config = {
+            "email": acct["email"],
+            "webmail_url": acct["webmail_url"],
+            "auto_poll": True,
+        }
+        creds = {
+            "email": acct["email"],
+            "password": acct["password"],
+            "token": acct["token"],
+        }
+        provider = "mailtm_public"
+
+    enc = encrypt_source_credentials(rt, creds)
+    now = utcnow()
+    with rt.intake_db.session() as session:
+        existing = session.scalars(
+            select(IntakeSource).where(
+                IntakeSource.organization_id == actor.organization_id,
+                IntakeSource.source_type == target_type,
+            )
+        ).first()
+        if existing is not None:
+            existing.config = config
+            existing.credentials_enc = enc
+            existing.provider = provider
+            existing.auto_approve = auto_approve
+            existing.enabled = True
+            existing.poll_interval_seconds = 4
+            existing.last_error = None
+            existing.updated_at = now
+            session.flush()
+            src = existing
+        else:
+            src = IntakeSource(
+                organization_id=actor.organization_id,
+                name=default_name,
+                source_type=target_type,
+                provider=provider,
+                config=config,
+                credentials_enc=enc,
+                auto_approve=auto_approve,
+                enabled=True,
+                poll_interval_seconds=4,
+                created_by=actor.subject,
+            )
+            session.add(src)
+            session.flush()
+
+    emit_event(
+        rt,
+        organization_id=actor.organization_id,
+        source_id=src.id,
+        event_type="DEMO_MAILBOX_READY",
+        channel=target_type,
+        title=f"Live email ready: {config['email']}",
+        summary="Auto-fetching new invoice emails every 4 seconds automatically.",
+        payload={"email": config["email"], "mode": mode, "webmail_url": config["webmail_url"]},
+    )
+    return src
+
+
+def send_demo_email(
+    rt: Runtime,
+    actor: Actor,
+    source_id: uuid.UUID,
+    *,
+    scenario: str = "v1_incomplete",
+    custom_subject: str | None = None,
+    custom_sender: str | None = None,
+    custom_body: str | None = None,
+    sync_immediately: bool = False,
+) -> dict[str, Any]:
+    """Send a real MIME invoice email over SMTP to the configured demo mailbox."""
+    actor.require(Capability.INTAKE_MANAGE)
+    with rt.intake_db.session() as session:
+        src = session.scalars(
+            select(IntakeSource).where(
+                IntakeSource.id == source_id,
+                IntakeSource.organization_id == actor.organization_id,
+            )
+        ).first()
+        if src is None:
+            raise NotFound("Demo mailbox not found", code="NOT_FOUND")
+        if src.source_type != "DEMO_MAILBOX":
+            raise InvalidInput(
+                "Built-in SMTP sender works with the Ethereal Demo Mailbox. "
+                "For a Public Inbox, send directly from Gmail or any email app.",
+                code="NOT_A_DEMO_MAILBOX",
+            )
+
+    sent = send_demo_invoice_email(
+        rt,
+        src,
+        scenario=scenario,
+        custom_subject=custom_subject,
+        custom_sender=custom_sender,
+        custom_body=custom_body,
+    )
+    sync_result = None
+    if sync_immediately:
+        run = run_source_collection(rt, actor.organization_id, src.id, trigger="AUTO_WORKER")
+        sync_result = run_view(run)
+    return {**sent, "sync": sync_result}
+
+
+def upload_live_document(
+    rt: Runtime,
+    actor: Actor,
+    *,
+    filename: str,
+    media_type: str,
+    raw_bytes: bytes,
+    external_id: str | None = None,
+    auto_approve: bool = False,
+) -> dict[str, Any]:
+    """Ingest a real uploaded PDF, TXT, JSON, or EML file through the live extraction pipeline."""
+    actor.require(Capability.INTAKE_MANAGE)
+    _require_approval_rights_for_auto_approve(actor, auto_approve)
+    with rt.intake_db.session() as session:
+        src = session.scalars(
+            select(IntakeSource).where(
+                IntakeSource.organization_id == actor.organization_id,
+                IntakeSource.source_type == "API_WEBHOOK",
+            )
+        ).first()
+        if src is None:
+            src = IntakeSource(
+                organization_id=actor.organization_id,
+                name="ERP / Email API Webhook",
+                source_type="API_WEBHOOK",
+                provider="custom_webhook",
+                config={"endpoint": "/v1/intake/collect"},
+                enabled=True,
+                created_by=actor.subject,
+            )
+            _ensure_webhook_credentials(rt, src)
+            session.add(src)
+            session.flush()
+        resolved_source = src
+
+    low = filename.lower()
+    if low.endswith(".eml") or media_type == "message/rfc822":
+        parsed = parse_mime_message(raw_bytes, fallback_id=filename)
+        atts = parsed.attachments or [None]
+        packages: list[tuple[Any, dict[str, Any], str, str]] = []
+        for att in atts:
+            pkg_i = extract_live_invoice(
+                rt,
+                channel="DIRECT_UPLOAD",
+                organization_id=actor.organization_id,
+                raw_bytes=att.data if att else None,
+                media_type=att.media_type if att else None,
+                filename=att.filename if att else filename,
+                email_subject=parsed.subject,
+                email_from=parsed.sender,
+                email_text=parsed.text_body,
+                email_html=parsed.html_body,
+            )
+            meta_i = {
+                "filename": att.filename if att else filename,
+                "eml_filename": filename,
+                "from": parsed.sender,
+                "subject": parsed.subject,
+            }
+            packages.append(
+                (
+                    pkg_i,
+                    meta_i,
+                    att.filename if att else filename,
+                    att.media_type if att else media_type,
+                )
+            )
+    else:
+        is_pdf_bytes = raw_bytes[:16].lstrip().startswith(b"%PDF-")
+        resolved_media = (
+            "application/pdf"
+            if (low.endswith(".pdf") or is_pdf_bytes)
+            else "application/json"
+            if low.endswith(".json")
+            else "text/plain"
+            if low.endswith((".txt", ".csv"))
+            else media_type or "application/pdf"
+        )
+        pkg_single = extract_live_invoice(
+            rt,
+            channel="DIRECT_UPLOAD",
+            organization_id=actor.organization_id,
+            raw_bytes=raw_bytes,
+            media_type=resolved_media,
+            filename=filename,
+        )
+        src_meta_single = {
+            "filename": filename,
+            "media_type": resolved_media,
+            "uploaded_by": actor.subject,
+        }
+        packages = [(pkg_single, src_meta_single, filename, resolved_media)]
+
+    last_record = None
+    last_action = "skipped"
+    ingested_records: list[dict[str, Any]] = []
+    for idx, (pkg, src_meta, fname_i, mtype_i) in enumerate(packages):
+        inv_norm = re.sub(
+            r"[^A-Z0-9]+", "-", str(pkg.data.get("invoice_number") or "").upper()
+        ).strip("-")
+        if external_id and external_id.strip() and len(packages) == 1:
+            ext_id = external_id.strip()
+        elif inv_norm:
+            ext_id = f"UPLOAD-INV:{inv_norm}"
+        else:
+            suffix = f"-{idx + 1}" if len(packages) > 1 else ""
+            ext_id = f"UPLOAD:{Path(fname_i).stem[:70]}{suffix}"
+
+        record, action = upsert_collected_invoice(
+            rt,
+            organization_id=actor.organization_id,
+            source_id=resolved_source.id,
+            external_id=ext_id,
+            data=pkg.data,
+            raw_document_bytes=pkg.raw_document_bytes,
+            raw_filename=pkg.raw_filename or fname_i,
+            raw_media_type=pkg.raw_media_type or mtype_i,
+            source_channel="DIRECT_UPLOAD",
+            source_metadata=src_meta,
+            extraction_trace=pkg.trace,
+            injection_flags=pkg.injection_flags,
+        )
+
+        if auto_approve and action in ("created", "updated"):
+            resolved_source.auto_approve = True
+            _maybe_auto_approve_source_record(rt, resolved_source, record, pkg.injection_flags)
+
+        last_record = record
+        last_action = action
+        ingested_records.append(record_view(record))
+
+    assert last_record is not None
+    record = last_record
+    action = last_action
+
+    with rt.intake_db.session() as session:
+        fresh = session.get(CollectedInvoice, record.id) or record
+        return {"action": action, "record": record_view(fresh), "records": ingested_records}
 
 
 def list_sources(rt: Runtime, organization_id: uuid.UUID) -> list[IntakeSource]:
     with rt.intake_db.session() as session:
-        return list(
+        rows = list(
             session.scalars(
                 select(IntakeSource)
                 .where(IntakeSource.organization_id == organization_id)
                 .order_by(IntakeSource.created_at)
             ).all()
         )
+        changed = False
+        for src in rows:
+            if src.source_type in WEBHOOK_SOURCE_TYPES and (
+                not src.webhook_token or not src.webhook_secret_enc
+            ):
+                _ensure_webhook_credentials(rt, src)
+                changed = True
+        if changed:
+            session.flush()
+        return rows
 
 
 def list_runs(
@@ -248,23 +846,39 @@ def collect_via_api(
                     organization_id=actor.organization_id,
                     name="ERP / Email API Webhook",
                     source_type="API_WEBHOOK",
+                    provider="custom_webhook",
                     config={"endpoint": "/v1/intake/collect"},
                     enabled=True,
                     created_by=actor.subject,
                 )
+                _ensure_webhook_credentials(rt, src)
                 session.add(src)
                 session.flush()
         resolved_source_id = src.id
+        resolved_source_type = src.source_type
 
+    pkg = extract_live_invoice(
+        rt,
+        channel=resolved_source_type,
+        organization_id=actor.organization_id,
+        raw_bytes=raw_document_bytes,
+        media_type=raw_media_type,
+        filename=raw_filename,
+        structured_hint=data,
+    )
     record, action = upsert_collected_invoice(
         rt,
         organization_id=actor.organization_id,
         source_id=resolved_source_id,
         external_id=external_id,
-        data=data,
+        data=pkg.data,
         raw_document_bytes=raw_document_bytes,
         raw_filename=raw_filename,
         raw_media_type=raw_media_type,
+        source_channel=resolved_source_type,
+        source_metadata={"pushed_by": actor.subject},
+        extraction_trace=pkg.trace,
+        injection_flags=pkg.injection_flags,
     )
     now = utcnow()
     with rt.intake_db.session() as session:
@@ -320,7 +934,19 @@ def reject_collected(
         rec.rejection_reason = reason
         rec.updated_at = now
         session.flush()
-        return rec
+        out = rec
+    emit_event(
+        rt,
+        organization_id=actor.organization_id,
+        source_id=out.source_id,
+        record_id=out.id,
+        event_type="INVOICE_REJECTED",
+        channel=out.source_channel or "DIRECT_API",
+        title=f"Rejected {out.invoice_number or out.external_id}",
+        summary=f"Rejected by {actor.subject}: {reason}",
+        payload={"invoice_number": out.invoice_number or out.external_id, "reason": reason},
+    )
+    return out
 
 
 def _synthesize_pdf(rec: CollectedInvoice) -> bytes:
@@ -491,7 +1117,6 @@ def allow_and_process(
                 fp = rt.cipher.fingerprint(acct_clean)
                 if current_ben is None or current_ben.account_fingerprint != fp:
                     try:
-                        # Elevate temporary vendor_write check via system actor if caller is manager
                         ben_actor = (
                             actor
                             if Capability.VENDOR_WRITE in actor.capabilities
@@ -508,7 +1133,6 @@ def allow_and_process(
                             auto_verify=True,
                         )
                     except InvalidInput:
-                        # Invalid bank details: leave unverified so deterministic rules block safely
                         pass
 
             fields = _record_fields(snapshot_rec)
@@ -580,12 +1204,10 @@ def allow_and_process(
                 },
             )
 
-        # Immediately drain queued verification & automated authorization/execution jobs
         from backend.worker import run_once
 
         run_once(rt, max_jobs=30)
 
-        # Inspect resulting state from main DB to sync back to separated intake DB
         with rt.db.tenant(actor.organization_id) as tx:
             case = tx.get(Case, case_id)
             inv = tx.get(Invoice, invoice_id)
@@ -635,6 +1257,29 @@ def allow_and_process(
             session.flush()
             updated_rec = rec
 
+        if actor.actor_type != "service":
+            emit_event(
+                rt,
+                organization_id=actor.organization_id,
+                source_id=updated_rec.source_id,
+                record_id=updated_rec.id,
+                event_type="INVOICE_ALLOWED",
+                channel=updated_rec.source_channel or "DIRECT_API",
+                title=(
+                    f"Promoted {updated_rec.invoice_number or updated_rec.external_id} "
+                    "into Main Books"
+                ),
+                summary=(
+                    f"{updated_rec.vendor_name} · Score {result_meta['quality_score']}/100 · "
+                    f"Eval {result_meta['evaluation_outcome'] or result_meta['case_status']}"
+                ),
+                payload={
+                    "invoice_number": updated_rec.invoice_number or updated_rec.external_id,
+                    "vendor_name": updated_rec.vendor_name,
+                    "processing": result_meta,
+                },
+            )
+
         return {"intake": record_view(updated_rec), "processing": result_meta}
     except Exception as exc:
         with rt.intake_db.session() as session:
@@ -675,15 +1320,31 @@ def _intake_system_actor(caller: Actor) -> Actor:
     )
 
 
-def source_view(src: IntakeSource) -> dict[str, Any]:
+def source_view(src: IntakeSource, *, public_api_url: str | None = None) -> dict[str, Any]:
+    webhook_path = f"/v1/webhooks/intake/{src.webhook_token}" if src.webhook_token else None
+    webhook_url = (
+        f"{public_api_url.rstrip('/')}{webhook_path}"
+        if (webhook_path and public_api_url)
+        else webhook_path
+    )
+    is_live = src.source_type != "VENDOR_PORTAL"
     return {
         "id": str(src.id),
         "name": src.name,
         "source_type": src.source_type,
-        "config": src.config,
+        "provider": src.provider or src.source_type.lower(),
+        "config": src.config or {},
+        "webhook_token": src.webhook_token,
+        "webhook_path": webhook_path,
+        "webhook_url": webhook_url,
+        "has_webhook_secret": bool(src.webhook_secret_enc),
+        "has_credentials": bool(src.credentials_enc),
+        "auto_approve": bool(src.auto_approve),
+        "is_live": is_live,
         "enabled": src.enabled,
         "poll_interval_seconds": src.poll_interval_seconds,
         "last_collected_at": src.last_collected_at.isoformat() if src.last_collected_at else None,
+        "last_error": src.last_error,
         "collected_count": src.collected_count,
         "created_at": src.created_at.isoformat(),
     }
@@ -704,7 +1365,42 @@ def run_view(run: IntakeCollectionRun) -> dict[str, Any]:
     }
 
 
+_IFSC_BANKS = {
+    "HDFC": "HDFC Bank",
+    "ICIC": "ICICI Bank",
+    "SBIN": "State Bank of India",
+    "UTIB": "Axis Bank",
+    "KKBK": "Kotak Mahindra Bank",
+    "PUNB": "Punjab National Bank",
+    "BARB": "Bank of Baroda",
+    "CNRB": "Canara Bank",
+    "UBIN": "Union Bank of India",
+    "IDIB": "Indian Bank",
+    "YESB": "Yes Bank",
+    "INDB": "IndusInd Bank",
+    "IDFB": "IDFC First Bank",
+    "FDRL": "Federal Bank",
+}
+
+
+def _bank_details_view(rec: CollectedInvoice) -> dict[str, Any]:
+    """Bank details safe to show on screen: never the full account number.
+
+    ``vendor_account_ref`` is a short fingerprint of account + IFSC, so the
+    dashboard can spot a vendor whose bank account changed between bills.
+    """
+    account = re.sub(r"[\s-]", "", rec.vendor_account_number or "").upper()
+    ifsc = (rec.vendor_ifsc or "").strip().upper()
+    ref = hashlib.sha256(f"{account}|{ifsc}".encode()).hexdigest()[:12] if account or ifsc else None
+    return {
+        "vendor_account_masked": f"•••• {account[-4:]}" if account else None,
+        "vendor_bank_name": _IFSC_BANKS.get(ifsc[:4]) if ifsc else None,
+        "vendor_account_ref": ref,
+    }
+
+
 def record_view(rec: CollectedInvoice) -> dict[str, Any]:
+    channel = rec.source_channel or "DIRECT_API"
     return {
         "id": str(rec.id),
         "source_id": str(rec.source_id),
@@ -712,10 +1408,15 @@ def record_view(rec: CollectedInvoice) -> dict[str, Any]:
         "content_hash": rec.content_hash,
         "update_count": rec.update_count,
         "status": rec.status,
+        "source_channel": channel,
+        "is_live": channel != "DEMO_FEED",
+        "source_metadata": rec.source_metadata or {},
+        "extraction_trace": rec.extraction_trace or {},
         "vendor_name": rec.vendor_name,
         "vendor_gstin": rec.vendor_gstin,
         "vendor_ifsc": rec.vendor_ifsc,
         "has_bank_account": bool(rec.vendor_account_number and rec.vendor_ifsc),
+        **_bank_details_view(rec),
         "invoice_number": rec.invoice_number,
         "invoice_date": rec.invoice_date,
         "due_date": rec.due_date,

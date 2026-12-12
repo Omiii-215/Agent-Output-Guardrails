@@ -186,9 +186,7 @@ def test_separated_intake_db_collect_update_allow_and_process(world, runtime):
     processing_board = usr.get("/v1/invoices/status").json()
     assert processing_board["summary"]["in_bank_processing_count"] == 1
     assert processing_board["summary"]["bank_settled_count"] == 0
-    proc_item = next(
-        i for i in processing_board["items"] if i["invoice_number"] == "SGM/WATCH/001"
-    )
+    proc_item = next(i for i in processing_board["items"] if i["invoice_number"] == "SGM/WATCH/001")
     assert proc_item["stage"] == "PAYMENT_PROCESSING"
     assert proc_item["payment_state"] == "ACCEPTED"
     assert proc_item["intent_id"] == intent["id"]
@@ -208,9 +206,7 @@ def test_separated_intake_db_collect_update_allow_and_process(world, runtime):
     settled_board = usr.get("/v1/invoices/status").json()
     assert settled_board["summary"]["in_bank_processing_count"] == 0
     assert settled_board["summary"]["bank_settled_count"] == 1
-    settled_item = next(
-        i for i in settled_board["items"] if i["invoice_number"] == "SGM/WATCH/001"
-    )
+    settled_item = next(i for i in settled_board["items"] if i["invoice_number"] == "SGM/WATCH/001")
     assert settled_item["stage"] == "SETTLED"
     assert settled_item["payment_state"] == "SETTLED"
 

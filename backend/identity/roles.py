@@ -1,9 +1,15 @@
 """Roles and the capabilities they grant.
 
-Roles grant distinct capabilities. Human financial approvers have been removed
-in favor of deterministic automated policy authorization; invoice status is
-visible to every role in an organization (operators, users, managers, admins,
-auditors, reviewers, and policy owners).
+The demo uses five roles, each with one job:
+
+* finance_operator receives bills (mailbox or upload) and fixes their details;
+  it cannot approve a bill or verify bank details.
+* manager approves or rejects incoming bills and verifies bank details.
+* policy_author writes the rules; org_admin publishes them and manages the team,
+  so no single person both writes and publishes a rule.
+* auditor reads everything and exports evidence; it changes nothing.
+
+The other roles remain for existing organizations.
 """
 
 from __future__ import annotations
@@ -56,6 +62,8 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
             Capability.MEMBER_MANAGE,
             Capability.OPERATIONS_READ,
             Capability.ACTION_HALT,
+            Capability.POLICY_READ,
+            Capability.POLICY_PUBLISH,
         }
     ),
     Role.MANAGER: frozenset(
@@ -107,7 +115,6 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
             Capability.DOCUMENT_UPLOAD,
             Capability.EVALUATION_RUN,
             Capability.VENDOR_WRITE,
-            Capability.BENEFICIARY_VERIFY,
             Capability.PROPOSAL_CREATE,
             Capability.INTENT_CREATE,
             Capability.RECON_READ,
@@ -115,7 +122,6 @@ ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
             Capability.RECON_MATCH_APPROVE,
             Capability.INTAKE_READ,
             Capability.INTAKE_MANAGE,
-            Capability.INTAKE_ALLOW,
         }
     ),
     Role.COMPLIANCE_REVIEWER: frozenset(

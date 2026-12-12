@@ -7,38 +7,32 @@ export const GITHUB_URL =
 export const PERSONAS = [
   {
     id: "operator",
-    title: "Operator",
-    description: "Sync collected invoices, allow verification, and track live status.",
+    title: "Finance Operator",
+    description: "Receives bills by email or upload. Every detail is read from the attached PDF.",
     color: "bg-bone text-ink",
   },
   {
     id: "manager",
-    title: "Manager",
-    description: "Allow staged intake invoices, monitor quality & GST tiers, and control emergency stops.",
+    title: "Finance Manager",
+    description: "Approves or rejects bills and checks vendor bank details before payment.",
     color: "bg-verify/10 text-ink",
-  },
-  {
-    id: "user",
-    title: "User",
-    description: "Real-time organization-wide invoice status, quality scores, and GST check visibility.",
-    color: "bg-bone text-ink",
-  },
-  {
-    id: "auditor",
-    title: "Auditor",
-    description: "Read the sealed audit trail. Export evidence. Ask questions later.",
-    color: "bg-ink text-bone",
   },
   {
     id: "policy-author",
     title: "Policy Author",
-    description: "Write spend limits, GST/quality thresholds, and automation policies.",
+    description: "Writes the rules that decide which bills can be paid automatically.",
     color: "bg-vermilion/10 text-ink",
+  },
+  {
+    id: "auditor",
+    title: "Auditor",
+    description: "Reads every bill and the full history. Changes nothing.",
+    color: "bg-ink text-bone",
   },
   {
     id: "admin",
     title: "Admin",
-    description: "Company settings, user roles and the emergency stop. The person with the off switch.",
+    description: "Manages the team and publishes the rules the Policy Author writes.",
     color: "bg-carbon text-bone",
   },
 ] as const;

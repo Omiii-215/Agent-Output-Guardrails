@@ -319,7 +319,7 @@ export function derivePaymentProgress(input: PaymentProgressInput): PaymentProgr
     d4 = refText ?? "Sent to bank";
   } else if (paymentState === "ACCEPTED") {
     s4 = "done";
-    d4 = refText ? `Accepted · ${refText}` : "Accepted by bank";
+    d4 = refText ? `Received · ${refText}` : "Received by bank";
   } else if (paymentState === "UNKNOWN") {
     s4 = "done";
     d4 = refText ? `Sent · ${refText}` : "Sent · checking reply";
@@ -342,7 +342,7 @@ export function derivePaymentProgress(input: PaymentProgressInput): PaymentProgr
   let d5 = "Waiting on bank";
   if (paymentState === "SETTLED" || stage === "SETTLED" || caseStatus === "RESOLVED") {
     s5 = "done";
-    d5 = "Confirmed & paid";
+    d5 = "Approved by bank";
   } else if (paymentState === "FAILED" || stage === "PAYMENT_FAILED") {
     s5 = "blocked";
     d5 = "Rejected by bank";
@@ -351,7 +351,7 @@ export function derivePaymentProgress(input: PaymentProgressInput): PaymentProgr
     d5 = "Reversed by bank";
   } else if (paymentState === "ACCEPTED") {
     s5 = "active";
-    d5 = "At bank · processing";
+    d5 = "Waiting for bank approval";
   } else if (paymentState === "UNKNOWN") {
     s5 = "active";
     d5 = "Checking bank status";
@@ -366,10 +366,10 @@ export function derivePaymentProgress(input: PaymentProgressInput): PaymentProgr
   let summary = "This invoice has not been sent to the bank yet.";
 
   if (paymentState === "SETTLED" || stage === "SETTLED" || caseStatus === "RESOLVED") {
-    bankBadge = { label: "Paid & Confirmed by Bank", tone: "pass", icon: "\u2713" };
+    bankBadge = { label: "Approved by Bank · Paid", tone: "pass", icon: "\u2713" };
     summary = refText
-      ? `Confirmed and paid by the bank (${refText}). This invoice is complete and protected against duplicate payment.`
-      : "Confirmed and paid by the bank. This invoice is complete and protected against duplicate payment.";
+      ? `The bank approved and paid this bill (${refText}). It is complete and protected against duplicate payment.`
+      : "The bank approved and paid this bill. It is complete and protected against duplicate payment.";
   } else if (paymentState === "FAILED" || stage === "PAYMENT_FAILED") {
     bankBadge = { label: "Rejected by Bank", tone: "block", icon: "\u2715" };
     summary = "The bank rejected this transfer. Your daily spend limit has been automatically released.";
@@ -380,10 +380,10 @@ export function derivePaymentProgress(input: PaymentProgressInput): PaymentProgr
     bankBadge = { label: "Cancelled Before Bank", tone: "neutral", icon: "\u2715" };
     summary = "Cancelled before reaching the bank because invoice details changed or payments were paused.";
   } else if (paymentState === "ACCEPTED") {
-    bankBadge = { label: "At Bank · Processing", tone: "review", icon: "\u2026" };
+    bankBadge = { label: "Waiting for Bank Approval", tone: "review", icon: "\u2026" };
     summary = refText
-      ? `Sent to the bank (${refText}) and currently waiting for the bank\u2019s final settlement confirmation.`
-      : "Sent to the bank and currently waiting for the bank\u2019s final settlement confirmation.";
+      ? `Sent to the bank (${refText}). Waiting for the bank to approve it in the bank portal.`
+      : "Sent to the bank. Waiting for the bank to approve it in the bank portal.";
   } else if (paymentState === "UNKNOWN") {
     bankBadge = { label: "Checking Bank Status", tone: "indeterminate", icon: "?" };
     summary = "The bank did not reply in time. FinGuard is checking transfer status safely without sending a duplicate payment.";
@@ -424,7 +424,7 @@ export function derivePaymentProgress(input: PaymentProgressInput): PaymentProgr
     { key: "checks", title: "2. Checks & GST", state: s2, detail: d2 },
     { key: "approved", title: "3. Approved", state: s3, detail: d3 },
     { key: "bank_sent", title: "4. Sent to Bank", state: s4, detail: d4 },
-    { key: "bank_paid", title: "5. Bank Paid", state: s5, detail: d5 },
+    { key: "bank_paid", title: "5. Bank Approved", state: s5, detail: d5 },
   ];
 
   const doneCount = steps.filter((s) => s.state === "done").length;

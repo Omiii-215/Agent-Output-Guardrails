@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     # before they are allowed into the core financial verification database.
     intake_database_url: str = "sqlite:///var/finguard_intake.sqlite3"
     intake_watch_root: Path = Path("var/inbox")
-    intake_poll_seconds: int = Field(default=15, ge=1, le=3600)
+    intake_poll_seconds: int = Field(default=4, ge=1, le=3600)
+    auto_poll_enabled: bool = True
     # Owner credentials for migrations/seeding; the runtime URL must not own tables.
     database_admin_url: str | None = None
     object_store_path: Path = Path("var/objects")
@@ -65,11 +66,20 @@ class Settings(BaseSettings):
     model_timeout_seconds: float = 30.0
     model_max_input_chars: int = 40_000
 
+    # Optional Google OAuth2 client for 1-click Gmail API connection in the dashboard
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: str | None = None
+    google_oauth_redirect_uri: str | None = None
+    public_api_url: str | None = None
+
     # Field-level encryption for restricted data (beneficiary account numbers).
     field_encryption_key: str = "dev-field-key-0123456789abcdef0123456789abcdef"
 
     # Payment simulator / webhooks
     simulator_webhook_secret: str = "dev-simulator-secret"
+    # Access key for the separate bank portal (/bank) where the simulated bank
+    # approves or rejects payments FinGuard sent it.
+    bank_portal_key: str = "dev-bank-portal-key"
 
     # Jobs
     job_lease_seconds: int = 60
@@ -90,7 +100,12 @@ class Settings(BaseSettings):
                 f"'{self.env}'. Configure OIDC instead."
             )
         if self.env in ("staging", "production"):
-            for name in ("simulator_webhook_secret", "object_grant_secret", "field_encryption_key"):
+            for name in (
+                "simulator_webhook_secret",
+                "object_grant_secret",
+                "field_encryption_key",
+                "bank_portal_key",
+            ):
                 if getattr(self, name).startswith("dev-"):
                     raise ValueError(f"Set FINGUARD_{name.upper()} outside development.")
         # Serverless hosts (e.g. Vercel) mount the code directory read-only;

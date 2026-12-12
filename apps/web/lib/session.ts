@@ -6,16 +6,31 @@ export type DevSession = { subject: string; organizationId: string | null };
 const KEY = "finguard.dev-session";
 
 export const PERSONAS = [
-  { subject: "operator@acme.test", label: "Finance Operator (Acme)" },
-  { subject: "manager@acme.test", label: "Finance Manager (Acme)" },
-  { subject: "user@acme.test", label: "Team Member — View Only (Acme)" },
-  { subject: "auditor@acme.test", label: "Auditor — View & Export (Acme)" },
-  { subject: "author@acme.test", label: "Rule Writer (Acme)" },
-  { subject: "publisher@acme.test", label: "Rule Publisher (Acme)" },
-  { subject: "admin@acme.test", label: "Workspace Admin (Acme)" },
-  { subject: "operator@globex.test", label: "Finance Operator (Globex — Company 2)" },
-  { subject: "manager@globex.test", label: "Finance Manager (Globex — Company 2)" },
-  { subject: "user@globex.test", label: "Team Member — View Only (Globex — Company 2)" },
+  {
+    subject: "operator@acme.test",
+    label: "Finance Operator",
+    does: "Receives bills by email or upload and checks the details read from each PDF.",
+  },
+  {
+    subject: "manager@acme.test",
+    label: "Finance Manager",
+    does: "Approves or rejects bills and reviews vendor bank details.",
+  },
+  {
+    subject: "author@acme.test",
+    label: "Policy Author",
+    does: "Writes the rules that decide which bills can be paid automatically.",
+  },
+  {
+    subject: "auditor@acme.test",
+    label: "Auditor",
+    does: "Reads every bill and the full history. Changes nothing.",
+  },
+  {
+    subject: "admin@acme.test",
+    label: "Admin",
+    does: "Manages the team and publishes rules written by the Policy Author.",
+  },
 ];
 
 export function loadSession(): DevSession | null {

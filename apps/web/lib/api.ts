@@ -14,7 +14,7 @@ export class ApiError extends Error {
   }
 }
 
-function headers(extra?: HeadersInit): Headers {
+export function authHeaders(extra?: HeadersInit): Headers {
   const h = new Headers(extra);
   const session = loadSession();
   if (session) {
@@ -26,7 +26,7 @@ function headers(extra?: HeadersInit): Headers {
 
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...rest } = init;
-  const h = headers(rest.headers);
+  const h = authHeaders(rest.headers);
   if (json !== undefined) h.set("Content-Type", "application/json");
   const res = await fetch(`${API_URL}${path}`, {
     ...rest,
@@ -50,6 +50,39 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   }
   const type = res.headers.get("content-type") ?? "";
   return (type.includes("application/json") ? res.json() : res.text()) as Promise<T>;
+}
+
+/** Upload a real PDF, TXT, JSON, or EML file directly into the live extraction intake pipeline. */
+export async function uploadIntakeFile<T = unknown>(
+  file: File,
+  opts?: { externalId?: string; autoApprove?: boolean },
+): Promise<T> {
+  const form = new FormData();
+  form.append("file", file);
+  if (opts?.externalId) form.append("external_id", opts.externalId);
+  if (opts?.autoApprove) form.append("auto_approve", "true");
+  const h = authHeaders();
+  const res = await fetch(`${API_URL}/v1/intake/upload`, {
+    method: "POST",
+    headers: h,
+    body: form,
+  });
+  if (!res.ok) {
+    let body: { error?: { code?: string; message?: string; details?: unknown }; detail?: unknown } = {};
+    try {
+      body = await res.json();
+    } catch {
+      /* non-JSON error */
+    }
+    const err = body.error;
+    throw new ApiError(
+      res.status,
+      err?.code ?? "HTTP_" + res.status,
+      err?.message ?? (body.detail ? JSON.stringify(body.detail) : res.statusText),
+      err?.details ?? body.detail,
+    );
+  }
+  return res.json() as Promise<T>;
 }
 
 /** Unique key per retriable mutation, so a double-click converges on one operation. */

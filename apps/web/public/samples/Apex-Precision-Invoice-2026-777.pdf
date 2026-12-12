@@ -1,0 +1,55 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 707 >>
+stream
+BT
+/F1 11 Tf
+14 TL
+50 800 Td
+(Apex Precision Components Pvt Ltd) Tj T*
+(TAX INVOICE) Tj T*
+(Invoice No: APC/2026/0777) Tj T*
+(Invoice Date: 2026-12-11) Tj T*
+(Due Date: 2027-01-10) Tj T*
+(Supplier GSTIN: 27AABCS1429B1ZU) Tj T*
+(Buyer GSTIN: 27AAACA1234E1ZC) Tj T*
+(Place of Supply: 27-Maharashtra) Tj T*
+(PO Number: PO-2026-777) Tj T*
+(Item | HSN | Qty | Unit Price | Tax) Tj T*
+(CNC Titanium Shaft Assemblies | 848310 | 8 | 2500.00 | 18%) Tj T*
+(Subtotal: INR 20000.00) Tj T*
+(CGST: INR 1800.00) Tj T*
+(SGST: INR 1800.00) Tj T*
+(Total GST: INR 3600.00) Tj T*
+(Grand Total: INR 23600.00) Tj T*
+(Bank Name: HDFC Bank, Bhosari Branch) Tj T*
+(Account No: 50200077712345) Tj T*
+(IFSC Code: HDFC0000777) Tj T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000185 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1069
+%%EOF

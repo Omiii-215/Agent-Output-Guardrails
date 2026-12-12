@@ -6,13 +6,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/app/providers";
 import { api } from "@/lib/api";
-import {
-  canAccessPath,
-  formatRoles,
-  groupedNavItems,
-  primaryWorkspaceFor,
-  workspaceScopeBanner,
-} from "@/lib/access";
+import { canAccessPath, formatRoles, visibleNavItems } from "@/lib/access";
 import { ErrorNote, Loading } from "@/components/ui";
 
 function NavIcon({ name }: { name: string }) {
@@ -38,6 +32,13 @@ function NavIcon({ name }: { name: string }) {
         <ellipse cx="8" cy="3.5" rx="6" ry="2.2" />
         <path d="M2 3.5v9c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2v-9" />
         <path d="M2 8c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2" />
+      </svg>
+    ),
+    plug: (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6 1.5v3.5M10 1.5v3.5" />
+        <path d="M4 5h8v3a4 4 0 0 1-8 0V5z" />
+        <path d="M8 12v2.5" />
       </svg>
     ),
     list: (
@@ -102,7 +103,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const me = useMe();
 
-  const isPublic = path === "/login" || path === "/how-it-works";
+  const isPublic = path === "/login" || path === "/how-it-works" || path === "/bank";
   const navRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -116,7 +117,8 @@ export function Shell({ children }: { children: ReactNode }) {
     if (ready && !session && !isPublic) router.replace("/login" + window.location.search);
   }, [ready, session, isPublic, router]);
 
-  if (path === "/login") return <>{children}</>;
+  // The login page and the demo bank stand alone: no FinGuard sidebar or session.
+  if (path === "/login" || path === "/bank") return <>{children}</>;
   if (path === "/how-it-works" && !session) {
     return (
       <div className="min-h-screen" style={{ background: "var(--bg)" }}>
@@ -136,10 +138,8 @@ export function Shell({ children }: { children: ReactNode }) {
   }
   if (!ready || !session) return null;
 
-  const navGroups = groupedNavItems(me.data?.capabilities);
+  const navItems = visibleNavItems(me.data?.capabilities);
   const access = me.data ? canAccessPath(path, me.data.capabilities) : { allowed: true };
-  const banner = workspaceScopeBanner(me.data?.roles, me.data?.capabilities);
-  const fallbackWorkspace = primaryWorkspaceFor(me.data?.capabilities);
 
   return (
     <div className="min-h-screen lg:flex">
@@ -154,28 +154,20 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="sidebar-brand-tagline">Invoice &amp; Payment Control</div>
         </div>
         <div className="sidebar-nav" ref={navRef}>
-          {navGroups.map((section) => (
-            <div key={section.group} className="sidebar-group">
-              <div className="sidebar-group-title">{section.title}</div>
-              <ul>
-                {section.items.map((item) => {
-                  const label = item.labelFor ? item.labelFor(me.data?.capabilities ?? []) : item.label;
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        aria-current={path === item.href ? "page" : undefined}
-                        className="sidebar-link"
-                      >
-                        <NavIcon name={item.icon} />
-                        {label}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+          <ul>
+            {navItems.map((item) => (
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  aria-current={path === item.href ? "page" : undefined}
+                  className="sidebar-link"
+                >
+                  <NavIcon name={item.icon} />
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
         <div className="sidebar-user">
           <div>
@@ -188,10 +180,6 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </nav>
       <main id="main" className="page-content flex-1 space-y-5">
-        <div className="notice-banner notice-banner--info">
-          <span className="stamp" style={{ flexShrink: 0 }}>{banner.badge}</span>
-          <span>{banner.description}</span>
-        </div>
         {me.isLoading ? (
           <Loading />
         ) : me.isError || !me.data ? (
@@ -214,22 +202,13 @@ export function Shell({ children }: { children: ReactNode }) {
               {access.area ?? "This screen"} is hidden for your role
             </h1>
             <p className="text-sm text-secondary">
-              Each role only sees the tools needed for its job.{" "}
+              Each role only sees the pages for its own job.{" "}
               <strong>{access.area ?? "This section"}</strong> is available to:{" "}
               <strong>{access.allowedRolesHint ?? "authorized roles"}</strong>.
             </p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Link
-                href={fallbackWorkspace.href}
-                className="btn btn-primary text-xs"
-                style={{ textDecoration: "none" }}
-              >
-                {fallbackWorkspace.label} &rarr;
-              </Link>
-              <Link href="/" className="btn btn-secondary text-xs" style={{ textDecoration: "none" }}>
-                Go Home
-              </Link>
-            </div>
+            <Link href="/" className="btn btn-primary text-xs" style={{ textDecoration: "none" }}>
+              Back to Dashboard
+            </Link>
           </div>
         ) : (
           children

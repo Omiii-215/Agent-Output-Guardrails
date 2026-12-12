@@ -6,7 +6,9 @@ services. Business state changes live in ``backend/``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
@@ -16,6 +18,7 @@ from fastapi.responses import JSONResponse
 from apps.api.routes import (
     actions,
     audit,
+    bank,
     cases,
     evidence,
     identity,
@@ -52,10 +55,12 @@ ROUTERS = (
     policies.router,
     invoices.router,
     intake.router,
+    intake.webhook_router,
     actions.router,
     reconciliation.router,
     audit.router,
     operations.router,
+    bank.router,
 )
 
 
@@ -64,13 +69,50 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
     configure_logging()
     bootstrap.load()
 
+    runtime = build_runtime(settings, db)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        stop_event = asyncio.Event()
+        poll_task: asyncio.Task[None] | None = None
+        if settings.auto_poll_enabled and settings.env != "test" and not settings.serverless_db:
+            from backend.intake.collector import collect_due_sources
+
+            async def _auto_poll_loop() -> None:
+                log.info(
+                    "live background email/folder poller started (every %ss)",
+                    settings.intake_poll_seconds,
+                )
+                while not stop_event.is_set():
+                    try:
+                        await run_in_threadpool(collect_due_sources, runtime)
+                    except Exception:
+                        log.exception("background intake auto-poll error")
+                    try:
+                        await asyncio.wait_for(
+                            stop_event.wait(), timeout=float(settings.intake_poll_seconds)
+                        )
+                    except TimeoutError:
+                        continue
+
+            poll_task = asyncio.create_task(_auto_poll_loop())
+        try:
+            yield
+        finally:
+            stop_event.set()
+            if poll_task is not None:
+                poll_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await poll_task
+
     app = FastAPI(
         title="FinGuard API",
         version="0.1.0",
         description="Evidence and control platform for AI-assisted financial work.",
+        lifespan=lifespan,
     )
     app.state.settings = settings
-    app.state.runtime = build_runtime(settings, db)
+    app.state.runtime = runtime
     app.state.db = app.state.runtime.db
     if settings.oidc_issuer and settings.oidc_audience:
         app.state.oidc_verifier = OidcVerifier(settings.oidc_issuer, settings.oidc_audience)
@@ -99,7 +141,11 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
         @app.middleware("http")
         async def inline_jobs_middleware(request: Request, call_next):
             response = await call_next(request)
-            if request.method != "OPTIONS" and request.url.path.startswith(f"/{API_VERSION}/"):
+            if (
+                request.method != "OPTIONS"
+                and request.url.path.startswith(f"/{API_VERSION}/")
+                and request.url.path != f"/{API_VERSION}/intake/stream"
+            ):
                 await run_in_threadpool(drain)
             return response
 

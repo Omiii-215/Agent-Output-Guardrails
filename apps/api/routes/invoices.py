@@ -167,7 +167,7 @@ def _derive_stage(
     if case.status == CaseStatus.CLOSED:
         return "CLOSED", "Closed"
     if intent_state == "SETTLED" or case.status == CaseStatus.RESOLVED:
-        return "SETTLED", "Confirmed & Paid by Bank"
+        return "SETTLED", "Approved & Paid by Bank"
     if intent_state == "FAILED":
         return "PAYMENT_FAILED", "Rejected by Bank"
     if intent_state == "REVERSED":
@@ -177,7 +177,7 @@ def _derive_stage(
             "CREATED": "Queued for Bank",
             "RESERVED": "Budget Reserved · Queued for Bank",
             "SUBMITTING": "Sending to Bank",
-            "ACCEPTED": "At Bank · Waiting Confirmation",
+            "ACCEPTED": "Waiting for Bank Approval",
             "UNKNOWN": "Checking Bank Status",
         }
         return "PAYMENT_PROCESSING", labels[intent_state]
@@ -205,6 +205,12 @@ def _collect_status_items(
     include_intake: bool = True,
 ) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
+    intake_rows = []
+    if include_intake:
+        intake_service.ensure_serverless_seeded(rt, actor.organization_id)
+        intake_rows = intake_service.list_collected(rt, actor.organization_id, limit=200)
+    intake_by_id = {rec.id: rec for rec in intake_rows}
+
     with tenant_tx(rt.db, actor) as tx:
         inv_rows = list(tx.scalars(tx.select(Invoice).order_by(Invoice.created_at.desc())))
         for inv in inv_rows:
@@ -230,6 +236,15 @@ def _collect_status_items(
                 ev.outcome if ev else case.outcome,
                 proposal.state if proposal else None,
                 intent.state if intent else None,
+            )
+            linked_intake = intake_by_id.get(inv.intake_record_id) if inv.intake_record_id else None
+            src_channel = (
+                (linked_intake.source_channel or "DIRECT_API")
+                if linked_intake is not None
+                else ("MANUAL_ENTRY" if ver.source == "MANUAL" else "PDF_EXTRACT")
+            )
+            is_live_item = src_channel != "DEMO_FEED" and (
+                linked_intake is not None or ver.source == "EXTRACTED"
             )
             items.append(
                 {
@@ -271,6 +286,10 @@ def _collect_status_items(
                     "gst_issues": gst_report["issues"],
                     "gst_report": gst_report,
                     "source": ver.source,
+                    "source_channel": src_channel,
+                    "is_live": is_live_item,
+                    "source_metadata": (linked_intake.source_metadata if linked_intake else {}),
+                    "extraction_trace": (linked_intake.extraction_trace if linked_intake else {}),
                     "version": ver.version,
                     "created_by": case.created_by,
                     "updated_at": case.updated_at.isoformat(),
@@ -278,8 +297,6 @@ def _collect_status_items(
             )
 
     if include_intake:
-        intake_service.ensure_serverless_seeded(rt, actor.organization_id)
-        intake_rows = intake_service.list_collected(rt, actor.organization_id, limit=200)
         for rec in intake_rows:
             if rec.status == CollectedStatus.VERIFIED_PROCESSED and rec.main_invoice_id:
                 continue  # Already represented by its live main-DB record
@@ -303,6 +320,7 @@ def _collect_status_items(
             q_rep = rec.preliminary_quality_report or {}
             g_rep = rec.preliminary_gst_report or {}
             minor = _minor_opt(rec.total, rec.currency)
+            src_channel = rec.source_channel or "DIRECT_API"
             items.append(
                 {
                     "origin": "SEPARATED_INTAKE_DB",
@@ -343,6 +361,10 @@ def _collect_status_items(
                     "gst_issues": g_rep.get("issues") or [],
                     "gst_report": g_rep,
                     "source": "AUTO_COLLECTED",
+                    "source_channel": src_channel,
+                    "is_live": src_channel != "DEMO_FEED",
+                    "source_metadata": rec.source_metadata or {},
+                    "extraction_trace": rec.extraction_trace or {},
                     "version": rec.update_count + 1,
                     "created_by": "system:intake-collector",
                     "updated_at": rec.updated_at.isoformat(),
@@ -353,6 +375,25 @@ def _collect_status_items(
     return items
 
 
+def _sum_minor_by_currency(rows: list[dict[str, Any]]) -> tuple[int, str]:
+    cur_totals: dict[str, int] = {}
+    for row in rows:
+        amt = row.get("amount")
+        if not amt or not amt.get("amount_minor"):
+            continue
+        cur = str(amt.get("currency") or row.get("currency") or "INR").upper()
+        try:
+            cur_totals[cur] = cur_totals.get(cur, 0) + int(amt["amount_minor"])
+        except (ValueError, TypeError):
+            continue
+    if not cur_totals:
+        return 0, "INR"
+    if "INR" in cur_totals:
+        return cur_totals["INR"], "INR"
+    primary = max(cur_totals.items(), key=lambda kv: kv[1])[0]
+    return cur_totals[primary], primary
+
+
 @router.get("/invoices/status")
 def list_invoice_statuses(
     stage: str | None = None,
@@ -360,13 +401,16 @@ def list_invoice_statuses(
     gst_status: str | None = None,
     search: str | None = None,
     include_intake: bool = True,
+    live_only: bool = False,
     actor: Actor = Depends(require(Capability.INVOICE_STATUS_READ)),
     rt: Runtime = Depends(get_runtime),
 ):
     """Universal invoice status board visible to operators, users, managers, admins and auditors."""
-    all_items = _collect_status_items(rt, actor, include_intake=include_intake)
+    raw_items = _collect_status_items(rt, actor, include_intake=include_intake)
+    all_items = [i for i in raw_items if i.get("is_live")] if live_only else raw_items
 
     by_stage: dict[str, int] = {}
+    by_channel: dict[str, int] = {}
     by_tier: dict[str, int] = {
         QualityTier.EXCELLENT: 0,
         QualityTier.GOOD: 0,
@@ -376,6 +420,8 @@ def list_invoice_statuses(
     by_gst: dict[str, int] = {}
     for item in all_items:
         by_stage[item["stage"]] = by_stage.get(item["stage"], 0) + 1
+        ch = item.get("source_channel") or "MANUAL_ENTRY"
+        by_channel[ch] = by_channel.get(ch, 0) + 1
         t = item["quality_tier"]
         by_tier[t] = by_tier.get(t, 0) + 1
         g = item["gst_status"]
@@ -399,9 +445,7 @@ def list_invoice_statuses(
                 if i["stage"] in {"COLLECTED_AWAITING_ALLOWANCE", "UPDATED_AWAITING_ALLOWANCE"}
             ]
         elif stage == "BANK_REJECTED":
-            filtered = [
-                i for i in filtered if i["stage"] in {"PAYMENT_FAILED", "PAYMENT_REVERSED"}
-            ]
+            filtered = [i for i in filtered if i["stage"] in {"PAYMENT_FAILED", "PAYMENT_REVERSED"}]
         else:
             filtered = [i for i in filtered if i["stage"] == stage]
     if quality_tier:
@@ -417,6 +461,7 @@ def list_invoice_statuses(
             or q in (i["vendor_name"] or "").lower()
             or q in (i["vendor_gstin"] or "").lower()
             or q in (i["provider_reference"] or "").lower()
+            or q in (i.get("source_channel") or "").lower()
         ]
 
     segregated: dict[str, list[dict[str, Any]]] = {
@@ -432,6 +477,34 @@ def list_invoice_statuses(
         round(sum(i["quality_score"] for i in all_items) / len(all_items), 1) if all_items else 0.0
     )
 
+    total_minor, primary_cur = _sum_minor_by_currency(all_items)
+    settled_minor, _ = _sum_minor_by_currency([i for i in all_items if i["stage"] == "SETTLED"])
+    in_flight_minor, _ = _sum_minor_by_currency(
+        [i for i in all_items if i["stage"] in ("AUTO_APPROVED", "PAYMENT_PROCESSING")]
+    )
+    blocked_minor, _ = _sum_minor_by_currency(
+        [
+            i
+            for i in all_items
+            if i["stage"]
+            in (
+                "BLOCKED",
+                "NEEDS_REVIEW",
+                "NEEDS_INFORMATION",
+                "PAYMENT_FAILED",
+                "PAYMENT_REVERSED",
+                "REJECTED_AT_INTAKE",
+            )
+        ]
+    )
+    inbox_minor, _ = _sum_minor_by_currency(
+        [
+            i
+            for i in all_items
+            if i["stage"] in ("COLLECTED_AWAITING_ALLOWANCE", "UPDATED_AWAITING_ALLOWANCE")
+        ]
+    )
+
     return {
         "viewer": {
             "subject": actor.subject,
@@ -440,10 +513,20 @@ def list_invoice_statuses(
         },
         "summary": {
             "total": len(all_items),
+            "all_total": len(raw_items),
+            "live_channel_count": sum(1 for i in raw_items if i.get("is_live")),
+            "updated_invoice_count": sum(1 for i in all_items if (i.get("version") or 1) > 1),
             "average_quality_score": avg_score,
             "by_stage": by_stage,
+            "by_channel": by_channel,
             "by_quality_tier": by_tier,
             "by_gst_status": by_gst,
+            "primary_currency": primary_cur,
+            "total_value": _money_out(total_minor, primary_cur),
+            "settled_value": _money_out(settled_minor, primary_cur),
+            "in_flight_value": _money_out(in_flight_minor, primary_cur),
+            "blocked_risk_value": _money_out(blocked_minor, primary_cur),
+            "pending_inbox_value": _money_out(inbox_minor, primary_cur),
             "pending_intake_count": by_stage.get("COLLECTED_AWAITING_ALLOWANCE", 0)
             + by_stage.get("UPDATED_AWAITING_ALLOWANCE", 0),
             "auto_approved_count": by_stage.get("AUTO_APPROVED", 0),
