@@ -144,6 +144,30 @@ function LoginForm() {
                 </p>
               </div>
             </div>
+            <div
+              className="rounded-lg border p-5 flex flex-col sm:flex-row sm:items-center gap-4"
+              style={{ borderColor: "var(--border)", background: "var(--surface)" }}
+            >
+              <div className="space-y-1.5 flex-1">
+                <div className="text-xs uppercase tracking-wider" style={{ color: "var(--accent-text)" }}>
+                  Bank &middot; demo
+                </div>
+                <h2 className="section-title" style={{ fontSize: "1.05rem" }}>
+                  Sandbox Settlement Bank
+                </h2>
+                <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
+                  A separate bank screen. Bills approved in FinGuard arrive here as payments; when the bank approves
+                  one, FinGuard shows &ldquo;Approved by bank&rdquo; straight away.
+                </p>
+              </div>
+              <Link
+                href="/bank"
+                className="btn btn-secondary shrink-0 text-center py-2 px-5 text-xs"
+                style={{ textDecoration: "none" }}
+              >
+                Open the demo bank &rarr;
+              </Link>
+            </div>
           </div>
 
           <div
@@ -228,29 +252,6 @@ function LoginForm() {
             <div className="pt-2">
               <Link href="/how-it-works" className="btn btn-secondary w-full block text-center py-2 text-xs" style={{ textDecoration: "none" }}>
                 See how it works &rarr;
-              </Link>
-            </div>
-
-            <div
-              className="rounded-lg border p-4 space-y-2"
-              style={{ borderColor: "var(--border)", background: "var(--surface)" }}
-            >
-              <div className="text-xs uppercase tracking-wider" style={{ color: "var(--muted)" }}>
-                Bank &middot; demo
-              </div>
-              <div className="text-sm font-semibold" style={{ color: "var(--text)" }}>
-                Sandbox Settlement Bank
-              </div>
-              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                A separate bank screen. Bills approved in FinGuard arrive here as payments; when the bank approves
-                one, FinGuard shows &ldquo;Approved by bank&rdquo; straight away.
-              </p>
-              <Link
-                href="/bank"
-                className="btn btn-secondary w-full block text-center py-2 text-xs"
-                style={{ textDecoration: "none" }}
-              >
-                Open the demo bank &rarr;
               </Link>
             </div>
           </div>

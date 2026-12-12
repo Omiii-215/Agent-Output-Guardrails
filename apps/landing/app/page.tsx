@@ -9,7 +9,7 @@ import Pipeline from "./components/Pipeline";
 import InjectionDemo from "./components/InjectionDemo";
 import MakerChecker from "./components/MakerChecker";
 import UnknownReconcile from "./components/UnknownReconcile";
-import ModulesWall from "./components/ModulesWall";
+import TryItGuide from "./components/TryItGuide";
 import DatasetRun from "./components/DatasetRun";
 import AuditTicker from "./components/AuditTicker";
 import HonestySection from "./components/HonestySection";
@@ -31,7 +31,7 @@ export default function Home() {
         <InjectionDemo />
         <MakerChecker />
         <UnknownReconcile />
-        <ModulesWall />
+        <TryItGuide />
         <DatasetRun />
         <AuditTicker />
         <HonestySection />

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useReducedMotion, useInView } from "@/lib/hooks";
 import CtaButton from "./CtaButton";
 import MoneyParticles from "./MoneyParticles";
+import { BANK_URL } from "@/lib/constants";
 
 const INVOICES = [
   {
@@ -16,7 +17,7 @@ const INVOICES = [
   },
   {
     id: "DPC/2026/0904",
-    tag: "INTAKE DB · SYNCED",
+    tag: "WAITING FOR BANK",
     rotate: "2.5deg",
     top: "16%",
     right: "4%",
@@ -46,10 +47,10 @@ interface HeroPillar {
 const HERO_PILLARS: HeroPillar[] = [
   {
     code: "01",
-    label: "Separated Intake DB",
+    label: "Separate Bill Inbox",
     accent: "verify",
     telemetry:
-      "db: finguard_intake.sqlite3  ·  isolated staging  ·  hash-tracked updates until allowed",
+      "email · upload · vendor portal  ·  kept apart from the books until a manager approves",
     href: "#architecture",
     icon: "db",
   },
@@ -73,20 +74,20 @@ const HERO_PILLARS: HeroPillar[] = [
   },
   {
     code: "04",
-    label: "Zero Human Approvers",
+    label: "Manager Approves",
     accent: "vermilion",
     telemetry:
-      "mode: AUTOMATED_POLICY  ·  human_approvers: 0  ·  SHA-256 digest & atomic spend lock",
+      "one manager decision per bill  ·  then published rules authorize the payment  ·  digest locked",
     href: "#how-it-works",
     icon: "auto",
   },
   {
     code: "05",
-    label: "Live Status · All Roles",
+    label: "Bank Approves · Live",
     accent: "verify",
     telemetry:
-      "visible_to: OPERATOR + MANAGER + USER + ADMIN  ·  real-time pipeline & payout telemetry",
-    href: "#guarantees",
+      "bank approves or rejects each payment  ·  \"Approved by bank\" appears live on the dashboard",
+    href: "#bank",
     icon: "status",
   },
 ];
@@ -267,7 +268,7 @@ export default function Hero() {
         })}
 
         {/* Content */}
-        <div className="relative z-10 text-center px-4 sm:px-6 max-w-6xl mx-auto">
+        <div className="relative z-10 w-full min-w-0 text-center px-4 sm:px-6 max-w-6xl mx-auto">
           {/* Editorial Live Eyebrow */}
           <div
             className={`inline-flex items-center gap-2.5 px-3.5 py-1.5 mb-5 rounded-full bg-ink text-bone border border-ink shadow-[3px_3px_0_rgba(12,12,13,0.18)] font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.14em] subline-fade ${revealed ? "is-visible" : ""}`}
@@ -276,9 +277,13 @@ export default function Hero() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-verify opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-verify" />
             </span>
-            <span>Deterministic Finance Engine</span>
+            <span className="hidden sm:inline">Checked by code</span>
+            <span className="hidden sm:inline text-bone/30">│</span>
+            <span className="hidden sm:inline">Approved by a manager</span>
+            <span className="sm:hidden whitespace-nowrap">Manager approves</span>
             <span className="text-bone/30">│</span>
-            <span className="text-verify font-bold">100% Automated</span>
+            <span className="hidden sm:inline text-verify font-bold">Confirmed by the bank</span>
+            <span className="sm:hidden whitespace-nowrap text-verify font-bold">Bank confirms</span>
           </div>
 
           {/* Headline */}
@@ -286,13 +291,13 @@ export default function Hero() {
             <span
               className={`block display-hero md:whitespace-nowrap headline-reveal ${revealed ? "is-visible" : ""}`}
             >
-              AUTO-COLLECT. VERIFY GST.
+              AUTOMATE YOUR WHOLE
             </span>
             <span
               className={`block display-hero md:whitespace-nowrap mt-1 md:mt-2 headline-reveal-delayed ${revealed ? "is-visible" : ""}`}
             >
-              ZERO HUMAN{" "}
-              <span className="text-vermilion">APPROVERS.</span>
+              FINANCE{" "}
+              <span className="text-vermilion">PROCESS.</span>
             </span>
           </h1>
 
@@ -300,9 +305,9 @@ export default function Hero() {
           <p
             className={`font-accent italic text-[1.15rem] leading-snug md:text-[1.45rem] max-w-2xl mx-auto mt-4 md:mt-5 opacity-85 text-ink subline-fade ${revealed ? "is-visible" : ""}`}
           >
-            Invoices auto-collect into a separated database. Once allowed,
-            FinGuard scores quality &amp; missing context, verifies GST math,
-            shares live status with every role, and executes automatically.
+            From the moment a bill arrives to the bank&rsquo;s approval, FinGuard
+            collects it, scores it, checks the GST and bank details, pays it by
+            your rules and records every step. Your manager just approves.
           </p>
 
           {/* Stylish Guardrail Stamp Strip */}
@@ -396,6 +401,14 @@ export default function Hero() {
               className="inline-flex items-center gap-2 px-7 py-4 rounded-md border-2 border-ink bg-bone/90 text-ink font-display uppercase font-extrabold tracking-wide text-base shadow-[3px_3px_0_#0C0C0D] hover:bg-ink hover:text-bone hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#FF3B1F] transition-all duration-200"
             >
               See Live Interceptor ↓
+            </a>
+            <a
+              href={BANK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-5 py-4 font-mono text-xs font-bold uppercase tracking-wider text-ink underline decoration-vermilion decoration-2 underline-offset-4 hover:text-vermilion transition-colors"
+            >
+              Open the demo bank ↗
             </a>
           </div>
         </div>

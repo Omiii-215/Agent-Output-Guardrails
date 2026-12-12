@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useReducedMotion, useInView } from "@/lib/hooks";
 
 type AnimationPhase =
@@ -18,6 +18,11 @@ export default function UnknownReconcile() {
   const [phase, setPhase] = useState<AnimationPhase>("idle");
   const [hasPlayed, setHasPlayed] = useState(false);
 
+  // Timers live in a ref so marking the sequence as played doesn't cancel it mid-run.
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
+
   const runSequence = useCallback(() => {
     if (hasPlayed) return;
     setHasPlayed(true);
@@ -27,10 +32,9 @@ export default function UnknownReconcile() {
       return;
     }
 
-    const timers: ReturnType<typeof setTimeout>[] = [];
     const delay = (ms: number) =>
       new Promise<void>((resolve) => {
-        timers.push(setTimeout(resolve, ms));
+        timersRef.current.push(setTimeout(resolve, ms));
       });
 
     (async () => {
@@ -47,15 +51,10 @@ export default function UnknownReconcile() {
       await delay(600);
       setPhase("done");
     })();
-
-    return () => timers.forEach(clearTimeout);
   }, [hasPlayed, prefersReducedMotion]);
 
   useEffect(() => {
-    if (isInView && !hasPlayed) {
-      const cleanup = runSequence();
-      return cleanup;
-    }
+    if (isInView && !hasPlayed) runSequence();
   }, [isInView, hasPlayed, runSequence]);
 
   const phaseIndex = [

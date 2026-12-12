@@ -21,13 +21,13 @@ export default function LivePolicySimulator() {
   if (simulateCrash) {
     blockReason = "THE RULE CHECK CRASHED, SO THE PAYMENT IS HELD (FAIL-CLOSED). AN ERROR IS NEVER A YES.";
   } else if (injectAttack) {
-    blockReason = "HIDDEN PROMPT INJECTION DETECTED IN THE PDF. AUTOMATIC PAYOUT BLOCKED.";
+    blockReason = "HIDDEN PROMPT INJECTION DETECTED IN THE PDF. BILL HELD BEFORE IT REACHES THE MANAGER.";
   } else if (badGstin) {
     blockReason = "GST VERIFICATION FAILED: INVALID GSTIN MOD-36 CHECKSUM OR CGST/IGST PLACE-OF-SUPPLY MISMATCH.";
   } else if (lowQuality) {
     blockReason = "QUALITY SCORE 38/100 (TIER D) BELOW MINIMUM THRESHOLD: MISSING PO, DUE DATE, HSN/SAC & TAX BREAKUP.";
   } else if (capExceeded) {
-    blockReason = "OVER THE INR 2,50,000 AUTOMATED POLICY CAP. BLOCKED BY SPEND GUARDRAIL.";
+    blockReason = "OVER THE INR 2,50,000 POLICY SPEND CAP. BLOCKED BY SPEND GUARDRAIL.";
   }
 
   return (
@@ -42,10 +42,10 @@ export default function LivePolicySimulator() {
             Try It Yourself
           </span>
           <h2 className="font-display font-[900] display-xl uppercase text-ink mt-3">
-            Test Automated Controls Live.
+            Test the Checks Live.
           </h2>
           <p className="font-accent italic text-xl text-ink/75 mt-4">
-            Toggle GST errors, missing invoice context, hidden instructions, or crashes — watch deterministic controls authorize clean invoices automatically and block bad ones with zero human approvers.
+            Toggle GST errors, missing details, hidden instructions or a crashing rule. Watch the checks block bad bills before they ever reach the manager or the bank.
           </p>
         </div>
 
@@ -57,7 +57,7 @@ export default function LivePolicySimulator() {
                 Step 1: Set Invoice Amount
               </span>
               <h3 className="font-display font-bold text-xl uppercase text-ink">
-                Allowed Intake Invoice
+                Incoming Bill
               </h3>
             </div>
 
@@ -81,7 +81,7 @@ export default function LivePolicySimulator() {
               />
               <div className="flex justify-between font-mono text-[11px] text-ink/40 mt-1">
                 <span>₹5,000</span>
-                <span>₹2,50,000 (Auto Cap)</span>
+                <span>₹2,50,000 (Spend Cap)</span>
                 <span>₹3,50,000</span>
               </div>
             </div>
@@ -184,25 +184,25 @@ export default function LivePolicySimulator() {
                 <span className="w-3 h-3 rounded-full bg-vermilion/80" />
                 <span className="w-3 h-3 rounded-full bg-verify/80" />
                 <span className="font-mono text-xs uppercase text-bone/60 ml-2">
-                  finguard // automated verification &amp; payout engine
+                  finguard // bill checks before approval
                 </span>
               </div>
               <div className="font-mono text-xs text-bone/40">
-                VISIBLE TO: ALL ROLES
+                NEXT: MANAGER → BANK
               </div>
             </div>
 
             <div className="my-6 p-4 rounded-lg bg-carbon border border-bone/10 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="font-mono text-[11px] text-bone/40 uppercase tracking-widest block">
-                  AUTOMATED VERDICT (ZERO HUMAN APPROVERS)
+                  WHAT THE CHECKS DECIDE
                 </span>
                 <span
                   className={`font-display text-2xl font-[900] uppercase tracking-wide ${
                     isBlocked ? "text-vermilion" : "text-verify"
                   }`}
                 >
-                  {isBlocked ? "BLOCKED / HELD AUTOMATICALLY" : "AUTO-APPROVED & EXECUTED"}
+                  {isBlocked ? "BLOCKED / HELD AUTOMATICALLY" : "READY FOR MANAGER APPROVAL"}
                 </span>
               </div>
               <div>
@@ -211,15 +211,15 @@ export default function LivePolicySimulator() {
                     isBlocked ? "stamp-vermilion" : "stamp-verify"
                   }`}
                 >
-                  {isBlocked ? "STOPPED" : "AUTO-PAID"}
+                  {isBlocked ? "STOPPED" : "CLEARED"}
                 </span>
               </div>
             </div>
 
             <div className="space-y-3 font-mono text-xs">
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-2.5 py-2 rounded bg-bone/5">
-                <span className="text-bone/70">1. Separated Intake DB -&gt; Allowed</span>
-                <span className="text-verify font-bold">✓ PASS [finguard_intake.sqlite3]</span>
+                <span className="text-bone/70">1. Received in the separate bill inbox</span>
+                <span className="text-verify font-bold">✓ PASS [kept out of the books]</span>
               </div>
 
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-2.5 py-2 rounded bg-bone/5">
@@ -256,11 +256,11 @@ export default function LivePolicySimulator() {
               </div>
 
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-2.5 py-2 rounded bg-bone/5">
-                <span className="text-bone/70">5. Automated Cap &amp; Atomic Spend Reservation</span>
+                <span className="text-bone/70">5. Spend Cap &amp; Money Set Aside</span>
                 {capExceeded ? (
                   <span className="text-vermilion font-bold">✕ BLOCKED [over ₹2,50,000 cap]</span>
                 ) : (
-                  <span className="text-verify font-bold">✓ AUTO-AUTHORIZED &amp; RESERVED</span>
+                  <span className="text-verify font-bold">✓ WITHIN CAP · READY TO RESERVE</span>
                 )}
               </div>
             </div>
@@ -274,8 +274,8 @@ export default function LivePolicySimulator() {
 
             {!isBlocked && (
               <div className="mt-6 p-4 rounded bg-verify/15 border border-verify/40 text-verify font-mono text-xs leading-relaxed">
-                <span className="font-bold block mb-1">AUTO-AUTHORIZED WITH LOCKED PAYLOAD DIGEST:</span>
-                <span className="break-all">sha256:9c1a084ef71d3298a44b11f62d08c50e29207da</span> · Executed automatically &amp; status synced to all operators, users, and managers.
+                <span className="font-bold block mb-1">PAYMENT FINGERPRINT READY TO LOCK:</span>
+                <span className="break-all">sha256:9c1a084ef71d3298a44b11f62d08c50e29207da</span> · After the Finance Manager approves, the rules lock this payment and send it to the bank for its approval.
               </div>
             )}
           </div>

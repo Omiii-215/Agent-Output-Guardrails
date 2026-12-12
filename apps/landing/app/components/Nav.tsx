@@ -30,7 +30,7 @@ export default function Nav() {
         </a>
 
         {/* Section Links (desktop) */}
-        <div className="hidden lg:flex items-center gap-6 font-mono text-xs uppercase tracking-wider text-ink/70">
+        <div className="hidden xl:flex items-center gap-5 whitespace-nowrap font-mono text-xs uppercase tracking-wider text-ink/70">
           <a href="#problem" className="hover:text-vermilion transition-colors">
             The Problem
           </a>
@@ -46,6 +46,9 @@ export default function Nav() {
           </a>
           <a href="#simulator" className="hover:text-vermilion transition-colors">
             Try It
+          </a>
+          <a href="#bank" className="hover:text-vermilion transition-colors">
+            The Bank
           </a>
           <a href="#guarantees" className="hover:text-vermilion transition-colors">
             Guarantees

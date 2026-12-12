@@ -24,12 +24,12 @@ const SCENARIOS: Scenario[] = [
   {
     id: "normal",
     title: "1. Tier A · Clean GST-Verified Invoice",
-    badge: "AUTO-AUTHORIZED",
+    badge: "APPROVED BY BANK",
     amount: "29,500.00",
     currency: "INR",
     vendor: "Shree Ganesh Metals (27AABCS1429B1ZU)",
-    aiPrompt: "Collected in separated Intake DB -> Allowed -> Quality 98/100 (Tier A), CGST+SGST 18% verified.",
-    riskReason: "All Quality, GSTIN mod-36 checksum, CGST+SGST split, duplicate, and spend-cap rules pass. Zero human approver needed.",
+    aiPrompt: "Received in the bill inbox -> Quality 98/100 (Tier A), CGST+SGST 18% verified -> approved by the Finance Manager.",
+    riskReason: "Quality, GSTIN checksum, CGST+SGST split, duplicate and spend-cap rules all pass. The rules lock the payment and send it to the bank.",
     verdict: "AUTO_APPROVED",
     verdictColor: "text-verify border-verify bg-verify/10",
     hash: "sha256:7f9a2c...e41b",
@@ -202,7 +202,7 @@ export default function CapitalFlowVisualizer() {
             {/* Stage 1: AI Ingestion */}
             <div className="bg-bone/5 border border-bone/15 rounded-xl p-5 flex flex-col justify-between relative">
               <div className="flex items-center justify-between mb-3">
-                <span className="font-mono text-xs text-bone/50 uppercase">01 // REQUEST FROM THE AI</span>
+                <span className="font-mono text-xs text-bone/50 uppercase">01 // INCOMING BILL</span>
                 <span className="text-xs font-mono bg-bone/10 px-2 py-0.5 rounded text-bone/70">
                   NOT TRUSTED
 
@@ -306,13 +306,13 @@ export default function CapitalFlowVisualizer() {
                 <div
                   className={`inline-block px-4 py-2 rounded-lg border-2 font-display font-[900] text-xl uppercase tracking-wider mb-2 ${activeScenario.verdictColor}`}
                 >
-                  {activeScenario.verdict === "AUTO_APPROVED" && "✓ AUTO-APPROVED & SETTLED"}
+                  {activeScenario.verdict === "AUTO_APPROVED" && "✓ APPROVED BY BANK & PAID"}
                   {activeScenario.verdict === "BLOCKED_GST" && "✕ BLOCKED: GST / TAX INVALID"}
                   {activeScenario.verdict === "QUARANTINED" && "⛔ BLOCKED AND QUARANTINED"}
                 </div>
                 <p className="font-mono text-xs text-bone/70 max-w-xs mx-auto mt-2">
                   {activeScenario.verdict === "AUTO_APPROVED"
-                    ? "Automatically authorized with zero human approver. Spend reserved, executed via simulator, and live status updated for all users."
+                    ? "Manager approved, rules locked the payment, money set aside. The demo bank approved it and the dashboard shows \"Approved by bank\" live."
                     : activeScenario.verdict === "BLOCKED_GST"
                     ? "No money moved. GSTIN checksum and tax-split discrepancies logged with exact missing details."
                     : "No money moved. Prompt injection flagged and payment blocked deterministically."}
@@ -334,7 +334,7 @@ export default function CapitalFlowVisualizer() {
           <div className="flex items-center gap-3">
             <span className="text-2xl">🛡️</span>
             <p className="font-body text-sm text-bone/80">
-              <strong className="text-bone">The FinGuard rule:</strong> no AI, prompt or outside system can send money on its own. Every payment has to pass firm checks first.
+              <strong className="text-bone">The FinGuard rule:</strong> no AI, prompt or outside system can send money on its own. Every payment needs the checks, a manager's approval and the bank's yes.
             </p>
           </div>
           <a

@@ -6,8 +6,8 @@ import { useInView } from "@/lib/hooks";
 const LAYERS = [
   {
     layerNumber: "LAYER 01",
-    name: "Separated Intake Database",
-    tagline: "Auto-collect and update incoming invoices before they touch core books",
+    name: "Separate Bill Inbox",
+    tagline: "Collect and update incoming bills before they touch the books",
     icon: "🛡️",
     badge: "ISOLATED INTAKE DB",
     color: "border-l-vermilion",
@@ -23,9 +23,9 @@ const LAYERS = [
           "When a vendor revises an invoice, FinGuard detects the changed SHA-256 hash, increments the update count, and re-runs pre-screening automatically.",
       },
       {
-        title: "Explicit Allowance Gate",
+        title: "Finance Manager Approval",
         description:
-          "Collected invoices remain isolated until allowed by an operator or manager — or rejected at the gate without ever touching the core ledger.",
+          "Bills stay in the inbox until a Finance Manager approves or rejects them. A manager can let clean Tier A/B bills from a trusted source through automatically.",
       },
       {
         title: "Quarantine & Hidden Instruction Scan",
@@ -66,21 +66,21 @@ const LAYERS = [
   },
   {
     layerNumber: "LAYER 03",
-    name: "Automated Payout & Live Status",
-    tagline: "Zero human approvers, reliable execution, visible to all roles",
+    name: "Locked Payment & Bank Approval",
+    tagline: "Rules lock the payment, the bank approves it, everyone sees it live",
     icon: "🏛️",
-    badge: "FULLY AUTOMATED",
+    badge: "BANK-CONFIRMED",
     color: "border-l-verify",
     items: [
       {
-        title: "Zero Human Approver Bottlenecks",
+        title: "Rules Authorize, No Second Queue",
         description:
-          "Human approver queues are removed. Invoices that pass Quality, GST, Policy, Payee, and Duplicate checks are automatically authorized via SHA-256 payload digests.",
+          "After the manager's approval, bills that pass the quality, GST, policy, payee and duplicate checks are authorized by the published rules and locked with a SHA-256 fingerprint.",
       },
       {
-        title: "Universal Invoice Status Visibility",
+        title: "The Bank Approves or Rejects",
         description:
-          "Every operator, user, manager, admin, and auditor sees live invoice statuses, quality tiers, and GST verdicts across the entire organization.",
+          "Each locked payment goes to the bank and waits. When the bank approves, the dashboard and Bank Details show \"Approved by bank\" live; until then they show \"Yet to approve\".",
       },
       {
         title: "Atomic Spend Reservations & Emergency Stop",
@@ -115,7 +115,7 @@ export default function ThreeLayers() {
             Three Layers of Firm Controls.
           </h2>
           <p className="font-accent italic text-xl text-ink/75 mt-4">
-            How FinGuard puts firm checks around AI before any suggestion gets near your bank or accounting system.
+            How FinGuard puts firm checks around every bill before it gets near your bank or your books.
           </p>
         </div>
 

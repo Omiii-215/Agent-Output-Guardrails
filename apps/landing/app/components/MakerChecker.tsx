@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useReducedMotion, useInView } from "@/lib/hooks";
+import { BANK_URL } from "@/lib/constants";
 
 type AnimationPhase =
   | "idle"
@@ -18,6 +19,10 @@ export default function MakerChecker() {
   const [ref, isInView] = useInView({ threshold: 0.3 });
   const [phase, setPhase] = useState<AnimationPhase>("idle");
   const [hasPlayed, setHasPlayed] = useState(false);
+  // Timers live in a ref so marking the sequence as played doesn't cancel it mid-run.
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
 
   const runSequence = useCallback(() => {
     if (hasPlayed) return;
@@ -28,10 +33,9 @@ export default function MakerChecker() {
       return;
     }
 
-    const timers: ReturnType<typeof setTimeout>[] = [];
     const delay = (ms: number) =>
       new Promise<void>((resolve) => {
-        timers.push(setTimeout(resolve, ms));
+        timersRef.current.push(setTimeout(resolve, ms));
       });
 
     (async () => {
@@ -50,15 +54,10 @@ export default function MakerChecker() {
       await delay(500);
       setPhase("done");
     })();
-
-    return () => timers.forEach(clearTimeout);
   }, [hasPlayed, prefersReducedMotion]);
 
   useEffect(() => {
-    if (isInView && !hasPlayed) {
-      const cleanup = runSequence();
-      return cleanup;
-    }
+    if (isInView && !hasPlayed) runSequence();
   }, [isInView, hasPlayed, runSequence]);
 
   const phaseIndex = [
@@ -80,7 +79,7 @@ export default function MakerChecker() {
   const digestLocked = phaseIndex >= 6 || isDone;
 
   return (
-    <section ref={ref} className="relative bg-bone py-24 md:py-32 overflow-hidden">
+    <section ref={ref} id="bank" className="relative bg-bone py-24 md:py-32 overflow-hidden">
       <div
         aria-hidden="true"
         className="hidden lg:block absolute top-8 left-8 text-ledger/20 font-display text-[8rem] md:text-[12rem] leading-none select-none pointer-events-none"
@@ -90,33 +89,33 @@ export default function MakerChecker() {
 
       <div className="container-page relative z-10">
         <h2 className="font-display font-900 display-xl uppercase text-ink mb-6">
-          SEPARATED INTAKE DB.{" "}
-          <span className="text-vermilion">ZERO</span> HUMAN APPROVERS.
+          A MANAGER APPROVES.{" "}
+          <span className="text-vermilion">THE BANK</span> CONFIRMS.
         </h2>
 
         <p className="font-body text-lg max-w-2xl text-ink mb-16">
-          Invoices are collected and updated automatically in an isolated staging database. Once allowed, FinGuard scores quality, verifies Indian GST, and authorizes payments deterministically — with live status visible to every operator, user, and manager.
+          Bills wait in a separate inbox, already scored and GST-checked, until a Finance Manager approves them. The published rules then lock the payment and send it to the bank. The bank approves or rejects it, and FinGuard shows the answer live on the dashboard and on Bank Details.
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-          {/* LEFT panel — Separated Intake DB */}
+          {/* LEFT panel — Finance Manager approval */}
           <div className="relative bg-bone border-2 border-ink rounded-lg p-8 overflow-hidden">
             <div className="flex items-center justify-between gap-3 mb-6">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-full bg-ink text-bone flex items-center justify-center font-display font-900 text-sm">
-                  DB
+                  FM
                 </div>
                 <div>
                   <span className="font-mono text-sm font-bold text-ink block">
-                    Separated Intake DB
+                    Finance Manager · Approvals
                   </span>
                   <span className="font-mono text-xs text-ink/60">
-                    var/finguard_intake.sqlite3
+                    One decision per bill
                   </span>
                 </div>
               </div>
               <span className="font-mono text-[11px] px-2.5 py-1 rounded border border-ink/30 bg-white">
-                {isAllowed ? "ALLOWED -> CORE" : isUpdated ? "UPDATED (x1)" : "COLLECTED"}
+                {isAllowed ? "APPROVED" : isUpdated ? "CHECKED" : "IN INBOX"}
               </span>
             </div>
 
@@ -127,9 +126,9 @@ export default function MakerChecker() {
               <p>Amount: INR 29,500.00 (Subtotal 25,000 + CGST 2,250 + SGST 2,250)</p>
               <p>Supplier GSTIN: 27AABCS1429B1ZU (Maharashtra · Mod-36 OK)</p>
               <p className="text-ink/70">
-                Pre-screen:{" "}
+                Checks:{" "}
                 <strong className="text-verify">
-                  {isUpdated ? "Score 98/100 · Tier A Excellent · 0 missing" : "Score 74/100 · missing PO & HSN"}
+                  {isUpdated ? "Score 98/100 · Tier A · GST OK · 0 missing" : "Checking quality & GST…"}
                 </strong>
               </p>
             </div>
@@ -143,62 +142,70 @@ export default function MakerChecker() {
               aria-disabled
               tabIndex={-1}
             >
-              {isAllowed ? "✓ Allowed into Core Verification" : "Allow & Verify Invoice"}
+              {isAllowed ? "✓ Approved by Finance Manager" : "Approve Bill"}
             </button>
           </div>
 
-          {/* RIGHT panel — Deterministic Automated Authorization Engine */}
+          {/* RIGHT panel — bank approval */}
           <div className="relative bg-bone border-2 border-ink rounded-lg p-8 overflow-hidden">
             <div className="flex items-center justify-between gap-3 mb-6">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-full bg-verify text-ink flex items-center justify-center font-display font-900 text-sm">
-                  AUTO
+                  BANK
                 </div>
                 <div>
                   <span className="font-mono text-sm font-bold text-ink block">
-                    Automated Policy Engine
+                    Sandbox Settlement Bank
                   </span>
                   <span className="font-mono text-xs text-ink/60">
-                    No human approver required
+                    Approves or rejects each payment
                   </span>
                 </div>
               </div>
               <span className="font-mono text-[11px] px-2.5 py-1 rounded border border-verify bg-verify/15 text-ink">
-                VISIBLE TO ALL ROLES
+                {isDone ? "APPROVED BY BANK" : showAutoApproved ? "YET TO APPROVE" : "NOT SENT YET"}
               </span>
             </div>
 
             <div className="space-y-2 mb-8 font-mono text-xs text-ink">
               <p className={qualityChecked ? "text-ink" : "text-ink/40"}>
-                {qualityChecked ? "✓" : "…"} Quality Score: 98/100 (Tier A · Auto-Ready)
-              </p>
-              <p className={qualityChecked ? "text-ink" : "text-ink/40"}>
-                {qualityChecked ? "✓" : "…"} GST Check: GSTIN Mod-36 + 18% Slab + CGST/SGST Verified
+                {qualityChecked ? "✓" : "…"} Rules passed: spend cap, duplicates, payee bank details
               </p>
               <p className={showAutoApproved ? "text-ink" : "text-ink/40"}>
-                {showAutoApproved ? "✓" : "…"} Spend Cap &amp; Duplicate Check: Passed, Budget Reserved
+                {showAutoApproved ? "✓" : "…"} Payment locked &amp; INR 29,500.00 set aside
+              </p>
+              <p className={digestLocked ? "text-ink" : "text-ink/40"}>
+                {digestLocked ? "✓" : "…"} Sent to bank · {isDone ? "the bank approved it" : "waiting for the bank to approve"}
               </p>
               <p className="text-ink/60">
-                {digestLocked ? (
-                  <>🔒 sha256:d4a1…8bc2 LOCKED &amp; EXECUTED</>
+                {isDone ? (
+                  <>🔒 sha256:d4a1…8bc2 · bank ref sim_9x8…w2k</>
                 ) : (
                   <>Digest: sha256:d4a1…8bc2</>
                 )}
               </p>
+              <a
+                href={BANK_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block mt-3 font-mono text-xs font-bold uppercase tracking-wider text-vermilion hover:text-ink transition-colors"
+              >
+                Try it: open the demo bank ↗
+              </a>
             </div>
 
-            {showAutoApproved && (
+            {isDone && (
               <div
                 className={`mt-4 flex justify-start pointer-events-none lg:mt-0 lg:absolute lg:right-6 lg:bottom-6 ${
-                  !prefersReducedMotion && phase === "auto-approved"
+                  !prefersReducedMotion
                     ? "stamp-slam"
                     : ""
                 }`}
               >
                 <div className="border-4 border-verify text-verify font-display font-900 uppercase text-2xl md:text-3xl px-6 py-3 -rotate-6 bg-bone/90 rounded text-center leading-tight">
-                  AUTO-APPROVED
+                  APPROVED
                   <br />
-                  <span className="text-sm font-mono">0 HUMAN APPROVERS</span>
+                  <span className="text-sm font-mono">BY BANK</span>
                 </div>
               </div>
             )}

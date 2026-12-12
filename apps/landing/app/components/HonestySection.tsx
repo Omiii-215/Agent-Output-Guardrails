@@ -7,10 +7,10 @@ export default function HonestySection() {
 
   const GUARANTEES = [
     {
-      title: "Physically Separated Intake Database",
+      title: "Separate Bill Inbox",
       code: "GUARANTEE 01",
       detail:
-        "Auto-collected and updated invoices stay isolated in a separate staging database until explicitly allowed — never polluting core books.",
+        "Bills from email, upload and vendor portals wait in their own database. Nothing reaches the books until a Finance Manager approves it.",
     },
     {
       title: "Deterministic Quality & GST Proof",
@@ -19,28 +19,28 @@ export default function HonestySection() {
         "Every invoice gets a 0–100 score, Tier A–D segregation, missing-details list, and strict Indian GSTIN checksum + CGST/SGST/IGST verification.",
     },
     {
-      title: "Fully Automated — Zero Human Approvers",
+      title: "One Manager Approval, Then the Bank",
       code: "GUARANTEE 03",
       detail:
-        "No manual approval queues. Passing invoices auto-authorize via SHA-256 frozen digests, policy spend caps, and fail-closed rule evaluation.",
+        "A Finance Manager approves each bill. Published rules lock the payment with a SHA-256 fingerprint, and the bank approves or rejects it. A rule that crashes never counts as a pass.",
     },
     {
-      title: "Live Invoice Status for Every Role",
+      title: "Each Role Sees Only Its Own Job",
       code: "GUARANTEE 04",
       detail:
-        "Operators, standard users, managers, admins, and auditors all see real-time invoice lifecycle statuses, quality scores, and GST verdicts.",
+        "Operators receive bills, managers approve, authors write rules, admins publish them, auditors read. Everyone sees the live dashboard, including the moment the bank approves.",
     },
     {
       title: "Never Paid Twice",
       code: "GUARANTEE 05",
       detail:
-        "Spend buckets lock and reserve atomically before submission. If the bank times out, FinGuard reconciles status and never resends.",
+        "Money is set aside before a payment goes to the bank, and the bank can decide each payment only once. If a reply is lost, FinGuard checks the status and never resends.",
     },
     {
       title: "Tamper-Evident Audit & Tenant Isolation",
       code: "GUARANTEE 06",
       detail:
-        "Every collection, allowance, quality score, GST check, and payout is written to an append-only log strictly isolated per organization.",
+        "Every bill, approval, quality score, GST check and bank decision is written to an append-only log, kept separate for each company.",
     },
   ];
 
@@ -114,7 +114,7 @@ export default function HonestySection() {
             {/* Bottom Statement */}
             <div className="mt-8 pt-6 border-t-2 border-ledger flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <p className="font-body text-xs text-ink/60 max-w-lg">
-                Payments only move through checked, recorded steps. AI guesswork never reaches your bank.
+                Payments only move through checked, recorded steps, and the bank has the final say.
               </p>
               <span className="font-mono text-xs text-verify font-bold uppercase tracking-wider whitespace-nowrap">
                 ✓ ALL CONTROLS VERIFIED

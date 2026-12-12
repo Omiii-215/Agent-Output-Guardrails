@@ -150,7 +150,7 @@ export default function Pipeline() {
               How It Works
             </h2>
             <p className="font-accent italic text-lg md:text-xl text-ink/70 mt-2 md:mt-3">
-              One invoice. Fourteen gates. Zero shortcuts.
+              One bill. Fourteen gates. A manager&rsquo;s yes, then the bank&rsquo;s.
             </p>
           </div>
 

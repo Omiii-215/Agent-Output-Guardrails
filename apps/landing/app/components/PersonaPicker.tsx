@@ -1,6 +1,6 @@
 "use client";
 
-import { PERSONAS, DASHBOARD_URL } from "@/lib/constants";
+import { PERSONAS, DASHBOARD_URL, BANK_URL } from "@/lib/constants";
 import { useInView } from "@/lib/hooks";
 import CtaButton from "./CtaButton";
 
@@ -28,7 +28,7 @@ export default function PersonaPicker() {
             inView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"
           }`}
         >
-          Six roles. Zero human approvers. Live invoice status for every operator, user &amp; manager.
+          Five roles, each with only its own job, plus the bank that has the final say.
         </p>
 
         {/* Ticket Cards */}
@@ -61,12 +61,12 @@ export default function PersonaPicker() {
                 </p>
               </div>
               <a
-                href={`${DASHBOARD_URL}/login?persona=${persona.id}`}
+                href={persona.href === "bank" ? BANK_URL : `${DASHBOARD_URL}/login?persona=${persona.id}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-mono text-xs uppercase text-vermilion hover:text-ink transition-colors inline-flex items-center gap-1"
               >
-                Open as {persona.title} →
+                {persona.href === "bank" ? "Open the demo bank →" : `Open as ${persona.title} →`}
               </a>
             </div>
           ))}
